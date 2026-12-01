@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host localhost --port 1421 --strictPort",
     "build": "tsc && vite build",
+    "test": "node --test \"src/**/*.test.mjs\"",
     "preview": "vite preview",
     "install:local": "bash install_local.sh",
     "tauri": "tauri"

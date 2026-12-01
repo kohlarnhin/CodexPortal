@@ -1,6 +1,8 @@
 use super::paths::codex_home;
 use super::version::{codex_executable_candidates, CodexExecutable};
 use crate::process::output_with_timeout;
+use serde::Serialize;
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -15,11 +17,38 @@ const CONNECTION_BUDGET: Duration = Duration::from_secs(12);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
 const DAEMON_NOT_RUNNING: &str = "共享 app-server 未运行";
 
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AppServerStatus {
+    running: Option<bool>,
+    socket_path: Option<String>,
+    version: Option<String>,
+}
+
+impl AppServerStatus {
+    fn from_metadata(metadata: &serde_json::Value) -> Self {
+        let non_blank = |key: &str| {
+            metadata.get(key)
+                .and_then(serde_json::Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .map(str::to_owned)
+        };
+        Self {
+            running: match metadata.get("status").and_then(serde_json::Value::as_str) {
+                Some("running") => Some(true),
+                Some("notRunning" | "stopped") => Some(false),
+                _ => None,
+            },
+            socket_path: non_blank("socketPath"),
+            version: non_blank("appServerVersion"),
+        }
+    }
+}
+
 struct AppServerProbe {
     engine: CodexExecutable,
-    socket: Option<String>,
+    status: AppServerStatus,
     managed_engine: Option<CodexExecutable>,
-    running: bool,
     failure: Option<&'static str>,
 }
 
@@ -57,7 +86,10 @@ impl Drop for AppServerGuard {
 
 fn probe_engine(engine: CodexExecutable, home: &Path) -> AppServerProbe {
     let mut probe = AppServerProbe {
-        engine, socket: None, managed_engine: None, running: false, failure: None,
+        engine,
+        status: AppServerStatus::default(),
+        managed_engine: None,
+        failure: None,
     };
     let mut inspect = probe.engine.command();
     inspect.args(["app-server", "daemon", "version"]).env("CODEX_HOME", home);
@@ -74,6 +106,7 @@ fn probe_engine(engine: CodexExecutable, home: &Path) -> AppServerProbe {
             "不支持 daemon 查询命令"
         } else if text.contains("failed to connect to") {
             // daemon 未启动时控制入口不存在，version 查询以连接失败退出。
+            probe.status.running = Some(false);
             DAEMON_NOT_RUNNING
         } else {
             "daemon 查询命令执行失败"
@@ -84,19 +117,15 @@ fn probe_engine(engine: CodexExecutable, home: &Path) -> AppServerProbe {
         probe.failure = Some("服务信息格式异常");
         return probe;
     };
-    probe.running = metadata.get("status").and_then(serde_json::Value::as_str) == Some("running");
-    probe.socket = metadata.get("socketPath")
-        .and_then(serde_json::Value::as_str)
-        .filter(|path| !path.trim().is_empty())
-        .map(str::to_string);
+    probe.status = AppServerStatus::from_metadata(&metadata);
     probe.managed_engine = metadata.get("managedCodexPath")
         .and_then(serde_json::Value::as_str)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute() && path.is_file())
         .map(|path| probe.engine.with_path(path));
-    probe.failure = if !probe.running {
+    probe.failure = if probe.status.running != Some(true) {
         Some("未报告运行中的共享服务")
-    } else if probe.socket.is_none() {
+    } else if probe.status.socket_path.is_none() {
         Some("服务信息缺少连接地址")
     } else {
         None
@@ -120,6 +149,23 @@ fn discover_app_servers() -> Result<(PathBuf, Vec<AppServerProbe>), String> {
     });
     if probes.is_empty() { return Err("Codex CLI 与 ChatGPT 桌面引擎的服务探测均未完成。".into()); }
     Ok((home, probes))
+}
+
+fn select_app_server_status(statuses: impl IntoIterator<Item = AppServerStatus>) -> AppServerStatus {
+    // 优先选运行中的服务和可用地址，优先级相同时保留探测顺序。
+    statuses.into_iter()
+        .min_by_key(|status| Reverse((status.running, status.socket_path.is_some())))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub(crate) async fn get_codex_app_server_status() -> Result<AppServerStatus, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let (_, probes) = discover_app_servers()?;
+        Ok(select_app_server_status(probes.into_iter().map(|probe| probe.status)))
+    })
+    .await
+    .map_err(|error| format!("服务探测任务失败：{error}"))?
 }
 
 fn native_executable(path: &Path) -> bool {
@@ -266,7 +312,7 @@ pub(super) fn connect_app_server(
     for probe in &probes {
         if !is_current() { return Err("账号上下文已变化，等待重新连接。".into()); }
         if let Some(failure) = probe.failure { add_failure(&mut failures, probe.engine.label(), failure); }
-        if let Some(socket) = probe.socket.as_deref() {
+        if let Some(socket) = probe.status.socket_path.as_deref() {
             if seen_sockets.insert(socket) { sockets.push((socket, &probe.engine)); }
         }
     }
@@ -327,7 +373,7 @@ pub(super) fn app_server_restart_command() -> Result<Command, String> {
     let (home, probes) = discover_app_servers()?;
     let mut engines = Vec::new();
     let mut seen = HashSet::new();
-    for engine in probes.iter().filter(|probe| probe.running)
+    for engine in probes.iter().filter(|probe| probe.status.running == Some(true))
         .filter_map(|probe| probe.managed_engine.as_ref())
         .chain(probes.iter().map(|probe| &probe.engine))
     {
@@ -353,4 +399,61 @@ pub(super) fn app_server_restart_command() -> Result<Command, String> {
         }
     }
     Err("Codex CLI 与 ChatGPT 桌面内置引擎均不支持共享服务重启命令。".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{select_app_server_status, AppServerStatus};
+    use serde_json::{json, to_value};
+
+    #[test]
+    fn status_reports_the_running_app_server_version() {
+        let status = AppServerStatus::from_metadata(&json!({
+            "status": "running",
+            "socketPath": "/tmp/Codex Portal/control.sock",
+            "appServerVersion": "0.172.0",
+            "managedCodexVersion": "0.171.0",
+            "cliVersion": "0.170.0"
+        }));
+
+        assert_eq!(to_value(status).unwrap(), json!({
+            "running": true,
+            "socketPath": "/tmp/Codex Portal/control.sock",
+            "version": "0.172.0"
+        }));
+    }
+
+    #[test]
+    fn status_distinguishes_a_stopped_daemon_from_unavailable_metadata() {
+        let stopped = AppServerStatus::from_metadata(&json!({
+            "status": "notRunning",
+            "socketPath": " ",
+            "managedCodexVersion": "0.172.0"
+        }));
+        let unknown = AppServerStatus::from_metadata(&json!({"status": "unknown"}));
+
+        assert_eq!(to_value(stopped).unwrap(), json!({
+            "running": false, "socketPath": null, "version": null
+        }));
+        assert_eq!(to_value(unknown).unwrap(), json!({
+            "running": null, "socketPath": null, "version": null
+        }));
+    }
+
+    #[test]
+    fn status_prefers_a_running_candidate_with_a_socket() {
+        let status = select_app_server_status([
+            AppServerStatus::from_metadata(&json!({"status": "stopped"})),
+            AppServerStatus::from_metadata(&json!({"status": "running"})),
+            AppServerStatus::from_metadata(&json!({
+                "status": "running", "socketPath": "/tmp/first.sock"
+            })),
+            AppServerStatus::from_metadata(&json!({
+                "status": "running", "socketPath": "/tmp/second.sock"
+            })),
+        ]);
+
+        assert_eq!(status.running, Some(true));
+        assert_eq!(status.socket_path.as_deref(), Some("/tmp/first.sock"));
+    }
 }

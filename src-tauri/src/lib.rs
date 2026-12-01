@@ -156,6 +156,7 @@ pub fn run() {
             codex::config::get_codex_config_path,
             codex::config::save_codex_config,
             codex::version::get_codex_versions,
+            codex::connection::get_codex_app_server_status,
             sessions::sync::sync_sessions,
             sessions::sync::reset_sessions,
             sessions::sync::get_session_sync_status,
