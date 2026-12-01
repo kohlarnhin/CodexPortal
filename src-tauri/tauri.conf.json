@@ -1,6 +1,6 @@
 {
   "productName": "Codex Portal",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "identifier": "com.codex.portal",
   "build": {
     "frontendDist": "../dist",
@@ -43,7 +43,8 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "signingIdentity": "-"
+      "entitlements": "Entitlements.plist",
+      "hardenedRuntime": true
     }
   },
   "plugins": {

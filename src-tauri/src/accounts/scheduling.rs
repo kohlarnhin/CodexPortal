@@ -1,5 +1,5 @@
 use super::usage::{
-    begin_account_refresh, fetch_and_persist_account_usage,
+    begin_account_refresh, fetch_and_persist_account_usage, try_begin_account_refresh,
     AccountUsageWindow,
 };
 use super::{read_accounts, switch_active_account_locked, Account, AccountStore, ACCOUNT_SWITCH_LOCK};
@@ -325,10 +325,12 @@ pub(crate) fn dispatch_patrol(app: &tauri::AppHandle) {
         let mut run = run;
         let result = tauri::async_runtime::block_on(async {
             let store = read_store(&app.state::<AppState>())?;
-            let lifecycle = {
+            let (lifecycle, excluded) = {
                 let state = app.state::<ScheduleState>();
                 let mut evaluation = state.evaluation.lock().map_err(|error| error.to_string())?;
-                std::mem::take(&mut evaluation.lifecycle_requested)
+                evaluation.failures.retain(|_, failed| failed.elapsed() < FAILURE_COOLDOWN);
+                let excluded: HashSet<String> = evaluation.failures.keys().cloned().collect();
+                (std::mem::take(&mut evaluation.lifecycle_requested), excluded)
             };
             run.retry_lifecycle = lifecycle;
             let trigger = if let Some(current) = current_exhausted(&store, Utc::now().timestamp()) {
@@ -339,9 +341,9 @@ pub(crate) fn dispatch_patrol(app: &tauri::AppHandle) {
                 None
             };
             let Some(trigger) = trigger else { return Ok::<(), String>(()) };
-            let plan = evaluate_candidates_for_trigger(&store, &HashSet::new(), Utc::now().timestamp(), &trigger);
+            let plan = evaluate_candidates_for_trigger(&store, &excluded, Utc::now().timestamp(), &trigger);
             log_exhaustion(&app, &plan.status);
-            // 没有候选时只检查缓存，不每三十秒反复请求当前账号。
+            // 没有可尝试的候选时只检查缓存，不每三十秒反复请求当前账号。
             if plan.decision.target_id().is_none() { return Ok(()); }
             execute_switch(&app, &trigger).await.map(|_| ())
         });
@@ -383,9 +385,7 @@ pub(super) fn evaluate_candidates_for_trigger(
 fn mark_failure(app: &tauri::AppHandle, id: &str) {
     let state = app.state::<ScheduleState>();
     if let Ok(mut evaluation) = state.evaluation.lock() {
-        let now = Instant::now();
-        evaluation.failures.insert(id.to_string(), now);
-        evaluation.next_attempt = Some(now + FAILURE_COOLDOWN);
+        evaluation.failures.insert(id.to_string(), Instant::now());
     };
 }
 
@@ -408,8 +408,20 @@ fn log_exhaustion(app: &tauri::AppHandle, status: &ScheduleStatus) {
     };
 }
 
-async fn refresh_for_evaluation(app: &tauri::AppHandle, state: &AppState, id: &str) -> Result<bool, String> {
-    let _guard = begin_account_refresh(state, id, Some(app.clone()))?;
+async fn refresh_for_evaluation(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    id: &str,
+    skip_if_busy: bool,
+) -> Result<bool, String> {
+    let _guard = if skip_if_busy {
+        match try_begin_account_refresh(state, id, Some(app.clone()))? {
+            Some(guard) => guard,
+            None => return Ok(false),
+        }
+    } else {
+        begin_account_refresh(state, id, Some(app.clone()))?
+    };
     if fetch_and_persist_account_usage(app, state, id).await.is_err() {
         mark_failure(app, id);
         logging::warn(SOURCE, "账号额度查询失败，一分钟内不再选择该候选账号。");
@@ -441,7 +453,7 @@ async fn execute_switch(app: &tauri::AppHandle, trigger: &SwitchTrigger) -> Resu
     if trigger.allows(&store, Utc::now().timestamp()) {
         if let Some(current) = store.accounts.iter()
             .find(|account| Some(&account.id) == before.as_ref()).filter(|account| eligible(account)) {
-            if !refresh_for_evaluation(app, &state, &current.id).await? {
+            if !refresh_for_evaluation(app, &state, &current.id, false).await? {
                 return Err("当前账号额度查询失败，未执行切换。".into());
             }
             verified.insert(current.id.clone());
@@ -480,14 +492,15 @@ async fn evaluate_accounts(
     to_refresh.sort_by(|a, b| sort_key(a, now).cmp(&sort_key(b, now)));
     for account in to_refresh {
         if !trigger.allows(&read_store(&state)?, Utc::now().timestamp()) { return Ok(()); }
-        if refresh_for_evaluation(app, &state, &account.id).await? {
+        if refresh_for_evaluation(app, &state, &account.id, true).await? {
             verified.insert(account.id.clone());
         } else {
             excluded.insert(account.id.clone());
         }
     }
 
-    loop {
+    let max_iterations = store.accounts.len().max(1) * 2 + 4;
+    for _ in 0..max_iterations {
         let store = read_store(&state)?;
         let now = Utc::now().timestamp();
         log_exhaustion(app, &evaluate_schedule(&store.accounts, store.active_account_id.as_deref(), now).status);
@@ -495,7 +508,7 @@ async fn evaluate_accounts(
         let Some(id) = plan.decision.target_id().map(str::to_string) else { return Ok(()) };
         // 同一轮每个候选最多确认一次；不在任务内等待或重试失败候选。
         if !verified.contains(&id) {
-            if refresh_for_evaluation(app, &state, &id).await? {
+            if refresh_for_evaluation(app, &state, &id, true).await? {
                 verified.insert(id);
             } else {
                 excluded.insert(id);
@@ -506,7 +519,7 @@ async fn evaluate_accounts(
             let _switch_guard = ACCOUNT_SWITCH_LOCK.try_lock()
                 .map_err(|_| "账号切换被其他操作占用，请稍后重试。".to_string())?;
             let latest = evaluate_candidates_for_trigger(&read_store(&state)?, &excluded, Utc::now().timestamp(), trigger);
-            if latest.decision.target_id() != Some(id.as_str()) { return Ok(()); }
+            if latest.decision.target_id() != Some(id.as_str()) { continue; }
             switch_active_account_locked(app, &state, &id, &excluded, trigger).await
         };
         match result {
@@ -524,7 +537,7 @@ async fn evaluate_accounts(
                 logging::info(SOURCE, format!("{reason}；{expiry}。"));
                 return Ok(());
             }
-            Ok(false) => return Ok(()),
+            Ok(false) => continue,
             Err(_) => {
                 mark_failure(app, &id);
                 excluded.insert(id);
@@ -532,6 +545,7 @@ async fn evaluate_accounts(
             }
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]

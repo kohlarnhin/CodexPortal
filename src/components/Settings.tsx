@@ -10,6 +10,7 @@ import { errorMessage, toast } from './ui/toast';
 import SegmentedControl from './SegmentedControl';
 import DiffModal, { DiffItem } from './DiffModal';
 import { OFFICIAL_FEATURES, OFFICIAL_FEATURE_KEYS } from '../utils/codexFeatures';
+import { BUILTIN_MODELS } from '../utils/codexModels';
 import { collectConfigDiffs } from '../utils/configDiff';
 import { cn } from '../lib/utils';
 import { CircleAlert, File, LoaderCircle, RotateCcw, Save, TriangleAlert } from 'lucide-react';
@@ -26,19 +27,6 @@ interface ConfigDraft {
 type PendingSave =
   | { kind: 'raw'; content: string; expectedContent: string }
   | { kind: 'structured'; value: CodexConfig; base: CodexConfig };
-
-const BUILTIN_MODELS = [
-  'gpt-6.2-astra',
-  'gpt-6.2-sol',
-  'gpt-6-astra',
-  'gpt-6.1-sol',
-  'gpt-6-sol',
-  'gpt-6-luna',
-  'gpt-5.6-sol',
-  'gpt-5.6-terra',
-  'gpt-5.6-luna',
-  'gpt-5.5',
-];
 
 function toTomlError(err: unknown) {
   return {

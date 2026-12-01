@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { memo, useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { SkillDetail, SkillInfo } from '../types/skill';
 import Markdown from './Markdown';
@@ -6,9 +6,63 @@ import ConfirmModal from './ConfirmModal';
 import Button from './ui/button';
 import Input from './ui/input';
 import PageHeader from './ui/page-header';
-import { ActionTooltip } from './ui/tooltip';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 import { LoaderCircle, Plus, Trash2, WandSparkles } from 'lucide-react';
+
+interface SkillCardProps {
+  skill: SkillInfo;
+  onOpenDetail: (dirName: string) => void;
+  onRequestDelete: (dirName: string) => void;
+}
+
+const SkillCard = memo(function SkillCard({ skill, onOpenDetail, onRequestDelete }: SkillCardProps) {
+  return (
+    <div
+      onClick={() => onOpenDetail(skill.dirName)}
+      className="bento-card group relative flex min-h-[152px] min-w-0 cursor-pointer flex-col overflow-hidden [contain:layout_style] transition-colors hover:bg-[var(--hover)]"
+    >
+      <div className="flex flex-1 flex-col px-5 pt-5 pb-4">
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-[var(--button-fill)] text-muted-foreground">
+              <WandSparkles size={17} />
+            </div>
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="min-w-0 truncate text-title font-semibold tracking-[-0.01em] text-foreground">
+                {skill.name}
+              </h3>
+              {skill.isSymlink && (
+                <span className="shrink-0 rounded-full bg-[var(--button-fill)] px-2 py-0.5 text-caption font-medium text-muted-foreground">
+                  链接
+                </span>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              onRequestDelete(skill.dirName);
+            }}
+            title="删除 Skill"
+            aria-label="删除 Skill"
+            className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Trash2 size={14} strokeWidth={2.2} />
+          </button>
+        </div>
+        <p className="line-clamp-2 min-h-[40px] text-body leading-relaxed text-muted-foreground">
+          {skill.description || '（无描述）'}
+        </p>
+      </div>
+      <div className="mt-auto border-t border-[var(--hairline-divider)] px-5 py-2.5">
+        <p className="truncate font-mono text-caption text-[var(--label)]" title={skill.path}>
+          {skill.path}
+        </p>
+      </div>
+    </div>
+  );
+});
 
 const SkillManager: React.FC = () => {
   const [skills, setSkills] = useState<SkillInfo[]>([]);
@@ -42,7 +96,7 @@ const SkillManager: React.FC = () => {
     void load();
   }, [load]);
 
-  const openDetail = async (name: string) => {
+  const openDetail = useCallback(async (name: string) => {
     setDetailLoading(true);
     setError(null);
     try {
@@ -53,7 +107,15 @@ const SkillManager: React.FC = () => {
     } finally {
       setDetailLoading(false);
     }
-  };
+  }, []);
+
+  const handleOpenDetail = useCallback((dirName: string) => {
+    void openDetail(dirName);
+  }, [openDetail]);
+
+  const handleRequestDelete = useCallback((dirName: string) => {
+    setDeleteName(dirName);
+  }, []);
 
   const handleAdd = async () => {
     const path = addPath.trim();
@@ -137,52 +199,12 @@ const SkillManager: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 @min-[640px]/page:grid-cols-2 @min-[1160px]/page:grid-cols-3 gap-4">
             {skills.map(skill => (
-              <div
-                key={skill.name}
-                onClick={() => void openDetail(skill.dirName)}
-                className="bento-card group relative flex min-h-[152px] min-w-0 cursor-pointer flex-col overflow-hidden transition-colors hover:bg-[var(--hover)]"
-              >
-                <div className="flex flex-1 flex-col px-5 pt-5 pb-4">
-                  <div className="mb-3 flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-[var(--button-fill)] text-muted-foreground">
-                        <WandSparkles size={17} />
-                      </div>
-                      <div className="flex min-w-0 items-center gap-2">
-                        <h3 className="min-w-0 truncate text-title font-semibold tracking-[-0.01em] text-foreground">
-                          {skill.name}
-                        </h3>
-                        {skill.isSymlink && (
-                          <span className="shrink-0 rounded-full bg-[var(--button-fill)] px-2 py-0.5 text-caption font-medium text-muted-foreground">
-                            链接
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <ActionTooltip label="删除 Skill">
-                      <button
-                        type="button"
-                        onClick={e => {
-                          e.stopPropagation();
-                          setDeleteName(skill.dirName);
-                        }}
-                        aria-label="删除 Skill"
-                        className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground opacity-0 transition-all group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        <Trash2 size={14} strokeWidth={2.2} />
-                      </button>
-                    </ActionTooltip>
-                  </div>
-                  <p className="line-clamp-2 min-h-[40px] text-body leading-relaxed text-muted-foreground">
-                    {skill.description || '（无描述）'}
-                  </p>
-                </div>
-                <div className="mt-auto border-t border-[var(--hairline-divider)] px-5 py-2.5">
-                  <p className="truncate font-mono text-caption text-[var(--label)]" title={skill.path}>
-                    {skill.path}
-                  </p>
-                </div>
-              </div>
+              <SkillCard
+                key={skill.dirName}
+                skill={skill}
+                onOpenDetail={handleOpenDetail}
+                onRequestDelete={handleRequestDelete}
+              />
             ))}
           </div>
         )}
@@ -220,8 +242,8 @@ const SkillManager: React.FC = () => {
       )}
 
       {/* 添加弹窗 */}
-      <Dialog open={isAddOpen} onOpenChange={(open) => { if (!open) setIsAddOpen(false); }}>
-        <DialogContent className="max-w-md gap-4 p-6">
+      <Dialog open={isAddOpen} onOpenChange={(open) => { if (!open && !isAdding) setIsAddOpen(false); }}>
+        <DialogContent className="max-w-md gap-4 p-6" showCloseButton={!isAdding}>
           <DialogHeader>
             <DialogTitle>添加 Skill</DialogTitle>
             <DialogDescription>
@@ -271,7 +293,7 @@ const SkillManager: React.FC = () => {
         message={`确定删除 Skill "${deleteName}" 吗？将同时删除 ~/.agents/skills/${deleteName} 目录。`}
         confirmDisabled={isDeleting}
         onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteName(null)}
+        onCancel={() => { if (!isDeleting) setDeleteName(null); }}
       />
     </div>
   );

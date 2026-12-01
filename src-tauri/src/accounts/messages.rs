@@ -10,7 +10,7 @@ use crate::auth::{
 use crate::codex::version::codex_cli_user_agent;
 use crate::http::{append_curl_header, curl_config_quote, curl_get_json};
 use crate::state::AppState;
-use rusqlite::params;
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -26,6 +26,49 @@ const OPENAI_RESPONSES_URL: &str = "https://api.openai.com/v1/responses";
 
 const TEST_MESSAGE_CONTENT: &str = "Introduce yourself.";
 const DEFAULT_ACTIVATION_MODEL: &str = "gpt-5.6-luna";
+const ACTIVATION_MODEL_KEY: &str = "activation_model";
+
+fn read_activation_model(db: &Connection) -> Result<String, String> {
+    let model: Option<String> = db
+        .query_row(
+            "SELECT content FROM configs WHERE key = ?1",
+            [ACTIVATION_MODEL_KEY],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
+    Ok(model
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(DEFAULT_ACTIVATION_MODEL)
+        .to_string())
+}
+
+#[tauri::command]
+pub(crate) async fn get_activation_model(app: tauri::AppHandle) -> Result<String, String> {
+    crate::db::with_db(app, read_activation_model).await
+}
+
+#[tauri::command]
+pub(crate) async fn set_activation_model(
+    app: tauri::AppHandle,
+    model: String,
+) -> Result<String, String> {
+    let model = model.trim().to_string();
+    if model.is_empty() {
+        return Err("请选择激活模型".to_string());
+    }
+    crate::db::with_db(app, move |db| {
+        db.execute(
+            "INSERT INTO configs (key, content) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET content = excluded.content",
+            params![ACTIVATION_MODEL_KEY, model],
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(model)
+    })
+    .await
+}
 
 /// 向 Codex 后端 POST JSON 并**流式读取** SSE 响应。
 ///
@@ -363,17 +406,20 @@ pub(crate) async fn send_test_message(
         report_account_request_error(&app, &state, &id, "测试消息未发送", &error);
         error
     })?;
-    let api_key = {
+    let (api_key, model) = {
         let db = state.db.lock().map_err(|error| error.to_string())?;
         super::ensure_account_enabled(&db, &id)?;
         let content: String = db.query_row(
             "SELECT auth_json_content FROM accounts WHERE id = ?1", [&id], |row| row.get(0),
         ).map_err(|_| "账号不存在")?;
-        extract_openai_api_key(&content)
+        let api_key = extract_openai_api_key(&content);
+        let model = match model.filter(|value| !value.trim().is_empty()) {
+            Some(model) => model,
+            None if api_key.is_some() => DEFAULT_ACTIVATION_MODEL.to_string(),
+            None => read_activation_model(&db)?,
+        };
+        (api_key, model)
     };
-    let model = model
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| DEFAULT_ACTIVATION_MODEL.to_string());
     if let Some(key) = api_key {
         // API 测试只在用户手动点击时发送，不刷新订阅额度，也不安排自动重试。
         let request_body = serde_json::json!({
@@ -409,7 +455,7 @@ pub(crate) async fn activate_due_account(
             return Err(error);
         }
     };
-    let scheduled_at = {
+    let (scheduled_at, model) = {
         let db = state.db.lock().map_err(|error| error.to_string())?;
         let store = super::read_accounts(&db)?;
         let Some(account) = store.accounts.iter()
@@ -420,14 +466,14 @@ pub(crate) async fn activate_due_account(
             account.usage.as_ref(), account.next_refresh_at.as_deref(),
         ).unwrap_or(now);
         if scheduled_at > now { return Ok(false) }
-        scheduled_at
+        (scheduled_at, read_activation_model(&db)?)
     };
     // 仅对 Portal 内部随机账号 ID 做摘要，不记录邮箱、名称或认证内容。
     let tag = format!("{:x}", Sha256::digest(id.as_bytes()));
     crate::logging::info("auto-activation", format!(
         "账号 {} 开始自动激活，计划时间 {}。", &tag[..12], scheduled_at.to_rfc3339(),
     ));
-    match send_subscription_message(app, state, id, DEFAULT_ACTIVATION_MODEL.to_string()).await {
+    match send_subscription_message(app, state, id, model).await {
         Ok((_, schedule)) => {
             let outcome = if schedule.window_pending {
                 "请求成功，窗口尚未确认，等待重试"
@@ -520,8 +566,11 @@ async fn send_account_message(
                 persist_rotated_access_token(&db, &id, &expected_rt, &info, true)?;
             }
             bearer = Some(info.access_token);
-            account_id = info.chatgpt_account_id;
-            fedramp = false;
+            let explicit_account_id = (!info.chatgpt_account_id_is_fallback)
+                .then(|| info.chatgpt_account_id.clone())
+                .flatten();
+            account_id = explicit_account_id.or(account_id).or(info.chatgpt_account_id);
+            fedramp = info.chatgpt_account_is_fedramp.unwrap_or(fedramp);
         }
     }
 

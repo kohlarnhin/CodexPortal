@@ -245,7 +245,8 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
     usageWindows.push({ window: currentUsage.secondary, kind: 'secondary' });
   }
   const usageRefreshing = syncingUsage || (liveUsage.accountId === activeAccount.id && liveUsage.isRefreshing);
-  const displayedUsageError = usageError ?? (displayingLive ? liveUsage.error : null);
+  const displayedUsageError =
+    usageError ?? (liveUsage.accountId === activeAccount.id ? liveUsage.error : null);
   const firstChar = (activeAccount.name || '').trim().charAt(0).toUpperCase();
   const avatarLetter = /^[A-Z0-9]$/i.test(firstChar) ? firstChar : null;
 

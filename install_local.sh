@@ -20,6 +20,8 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
+source "$ROOT/scripts/macos-signing-identity.sh"
+
 echo "[1/4] 构建本地 .app（不生成 updater 产物）..."
 npx tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
 

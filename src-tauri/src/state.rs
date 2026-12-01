@@ -9,6 +9,7 @@ pub(crate) struct OAuthSession {
     pub(crate) state: Option<String>,
     pub(crate) redirect_uri: Option<String>,
     pub(crate) callback_code: Option<String>,
+    pub(crate) exchanging: bool,
 }
 
 pub(crate) struct AppState {

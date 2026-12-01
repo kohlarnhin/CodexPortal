@@ -135,12 +135,12 @@ fn backfill_account_metadata(app: &tauri::AppHandle, state: &AppState) -> Result
         let mut targets = Vec::new();
         for row in rows {
             let (id, content) = row.map_err(|error| error.to_string())?;
-            if let Some(token) = extract_personal_access_token(&content) { targets.push((id, token)); }
+            if let Some(token) = extract_personal_access_token(&content) { targets.push((id, content, token)); }
         }
         targets
     };
     let mut retry = false;
-    for (id, token) in targets {
+    for (id, expected_content, token) in targets {
         let Ok(_guard) = begin_account_refresh(state, &id, None) else { retry = true; continue };
         {
             let db = state.db.lock().map_err(|error| error.to_string())?;
@@ -150,8 +150,8 @@ fn backfill_account_metadata(app: &tauri::AppHandle, state: &AppState) -> Result
             Ok(meta) => {
                 let db = state.db.lock().map_err(|error| error.to_string())?;
                 db.execute(
-                    "UPDATE accounts SET chatgpt_plan_type = ?1, chatgpt_account_id = ?2, chatgpt_account_is_fedramp = ?3 WHERE id = ?4",
-                    params![meta.chatgpt_plan_type, meta.chatgpt_account_id, meta.chatgpt_account_is_fedramp as i32, id],
+                    "UPDATE accounts SET chatgpt_plan_type = ?1, chatgpt_account_id = ?2, chatgpt_account_is_fedramp = ?3 WHERE id = ?4 AND auth_json_content = ?5",
+                    params![meta.chatgpt_plan_type, meta.chatgpt_account_id, meta.chatgpt_account_is_fedramp as i32, id, expected_content],
                 ).map_err(|error| error.to_string())?;
             }
             Err(error) => {

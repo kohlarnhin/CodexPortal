@@ -35,6 +35,7 @@ const SESSION_SYNC_INTERVAL_SECONDS: i64 = 5 * 60;
 /// 首行 ID 和子会话标记每轮都会核对，无需因此触发正文全量重解析。
 /// 版本 7 同时补回旧缓存里被跳过的当前账号额度，之后继续按原间隔增量同步。
 const SESSIONS_SCHEMA_VERSION: &str = "7";
+const SESSIONS_SCHEMA_VERSION_NUM: i64 = 7;
 
 fn sessions_schema_needs_reparse(db: &Connection) -> bool {
     db.query_row(
@@ -116,10 +117,12 @@ struct SessionFileToSync {
 
 /// 只读取首行识别独立会话；同 ID 的日志稳定选择修改时间最新的一份，
 /// 时间相同时选择较大的文件，再按路径排序，避免副本在每轮同步中反复覆盖。
-fn select_session_files(files: &[(PathBuf, i64, i64)]) -> (Vec<SessionFileToSync>, usize, usize) {
+fn select_session_files(
+    files: &[(PathBuf, i64, i64)],
+) -> (Vec<SessionFileToSync>, usize, Vec<(PathBuf, i64, i64)>) {
     let mut selected = HashMap::new();
     let mut duplicates = 0usize;
-    let mut failed = 0usize;
+    let mut failed_files = Vec::new();
     // scan_session_files 已按修改时间、大小、路径升序排列，保留同 ID 的最后一份。
     for (path, mtime_secs, file_size) in files {
         let meta = fs::File::open(path).ok().and_then(|file| {
@@ -128,7 +131,7 @@ fn select_session_files(files: &[(PathBuf, i64, i64)]) -> (Vec<SessionFileToSync
             parse_session_meta(&first_line)
         });
         let Some(meta) = meta else {
-            failed += 1;
+            failed_files.push((path.clone(), *mtime_secs, *file_size));
             continue;
         };
         let file = SessionFileToSync {
@@ -147,7 +150,7 @@ fn select_session_files(files: &[(PathBuf, i64, i64)]) -> (Vec<SessionFileToSync
         (left.mtime_secs, left.file_size, &left.path)
             .cmp(&(right.mtime_secs, right.file_size, &right.path))
     });
-    (selected, duplicates, failed)
+    (selected, duplicates, failed_files)
 }
 
 /// 执行一次同步（全量或增量）：扫描磁盘 → 比对入库 → 清理已删除 → 重建项目聚合。
@@ -176,9 +179,13 @@ fn sync_sessions_inner(
         let scan_started_at = Utc::now().to_rfc3339();
         let files = scan_session_files()?;
         let total = files.len();
-        let (session_files, duplicates, mut failed) = select_session_files(&files);
+        let (session_files, duplicates, initial_failed_files) = select_session_files(&files);
+        let mut failed_files: HashMap<PathBuf, (i64, i64)> = initial_failed_files
+            .into_iter()
+            .map(|(path, mtime, size)| (path, (mtime, size)))
+            .collect();
         let session_ids: HashSet<&str> = session_files.iter().map(|file| file.id.as_str()).collect();
-        let handled_without_import = duplicates + failed;
+        let handled_without_import = duplicates + failed_files.len();
         let mut imported = 0usize;
         let mut updated = 0usize;
         let mut skipped = 0usize;
@@ -189,6 +196,9 @@ fn sync_sessions_inner(
 
         let state = app.state::<AppState>();
         if reset {
+            if let Ok(mut previous) = FAILED_SESSION_FILES.lock() {
+                *previous = None;
+            }
             {
                 let mut db = state.db.lock().map_err(|e| e.to_string())?;
                 let tx = db.transaction().map_err(|e| e.to_string())?;
@@ -207,15 +217,15 @@ fn sync_sessions_inner(
             reset_completed = true;
             let _ = app.emit("sessions-reset", ());
         }
-        // 每轮核对首行 ID，旧版误用父会话 ID 的记录即使文件未变，也会重新入库修复。
-        let mut existing: HashMap<String, (String, i64, i64, bool)> = HashMap::new();
+        // 每轮核对首行 ID 与行级 schema_version；旧版误用父会话 ID 或规则升级期间暂时不可读的记录都会自动重解析补齐。
+        let mut existing: HashMap<String, (String, i64, i64, bool, i64)> = HashMap::new();
         let mut existing_ids = HashSet::new();
         {
             let db = state.db.lock().map_err(|e| e.to_string())?;
             // 确保当前活跃账号有进行中时段，供会话返回的剩余额度匹配对应账号。
             ensure_active_account_period(&db).map_err(|e| e.to_string())?;
             let mut stmt = db
-                .prepare("SELECT file_path, id, mtime_secs, file_size, is_subagent FROM sessions")
+                .prepare("SELECT file_path, id, mtime_secs, file_size, is_subagent, schema_version FROM sessions")
                 .map_err(|e| e.to_string())?;
             let rows = stmt
                 .query_map([], |row| {
@@ -225,12 +235,13 @@ fn sync_sessions_inner(
                         row.get::<_, i64>(2)?,
                         row.get::<_, i64>(3)?,
                         row.get::<_, bool>(4)?,
+                        row.get::<_, i64>(5)?,
                     ))
                 })
                 .map_err(|e| e.to_string())?;
             for row in rows.flatten() {
                 existing_ids.insert(row.1.clone());
-                existing.insert(row.0, (row.1, row.2, row.3, row.4));
+                existing.insert(row.0, (row.1, row.2, row.3, row.4, row.5));
             }
         }
 
@@ -252,10 +263,15 @@ fn sync_sessions_inner(
             }
 
             let key = path.to_string_lossy().to_string();
-            let unchanged = existing.get(&key).is_some_and(|(id, mtime, size, _)| {
+            let file_unchanged = existing.get(&key).is_some_and(|(id, mtime, size, _, _)| {
                 id == &file.id && mtime == mtime_secs && size == file_size
             });
-            if !force_full && unchanged {
+            let schema_current = existing
+                .get(&key)
+                .is_some_and(|(_, _, _, _, schema_version)| {
+                    *schema_version == SESSIONS_SCHEMA_VERSION_NUM
+                });
+            if !force_full && file_unchanged && schema_current {
                 if existing.get(&key).is_some_and(|row| row.3 != file.is_subagent) {
                     // 旧缓存只补子会话标记，无需重读正文或重算用量。
                     let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -272,7 +288,7 @@ fn sync_sessions_inner(
             }
 
             let Ok(content) = fs::read_to_string(path) else {
-                failed += 1;
+                failed_files.insert(path.clone(), (*mtime_secs, *file_size));
                 continue;
             };
             let lines: Vec<&str> = content.lines().collect();
@@ -280,16 +296,16 @@ fn sync_sessions_inner(
                 .iter()
                 .any(|line| !line.trim().is_empty() && serde_json::from_str::<Value>(line).is_err())
             {
-                failed += 1;
+                failed_files.insert(path.clone(), (*mtime_secs, *file_size));
                 continue;
             }
             let Some(mut meta) = lines.first().and_then(|line| parse_session_meta(line)) else {
-                failed += 1;
+                failed_files.insert(path.clone(), (*mtime_secs, *file_size));
                 continue;
             };
             // 扫描后文件可能被替换；下一轮重新识别，避免用过期分组覆盖其他会话。
             if meta.id != file.id {
-                failed += 1;
+                failed_files.insert(path.clone(), (*mtime_secs, *file_size));
                 continue;
             }
             // 旧格式会话没有 cwd，从环境上下文里补全。
@@ -360,10 +376,10 @@ fn sync_sessions_inner(
                 }
             }
 
-            if unchanged {
-                // 文件未变（仅规则升级触发的全量重解析）：只更新元数据字段，不重写 content。
+            if file_unchanged {
+                // 文件未变（仅规则升级或行级 schema 落后触发的重解析）：只更新元数据字段，不重写 content。
                 tx.execute(
-                    "UPDATE sessions SET id = ?1, project_path = ?2, title = ?3, started_at = ?4, last_activity_at = ?5, model_provider = ?6, cli_version = ?7, message_count = ?8, model = ?9, input_tokens = ?10, cached_input_tokens = ?11, output_tokens = ?12, reasoning_tokens = ?13, total_tokens = ?14, synced_at = ?15, is_subagent = ?17 WHERE file_path = ?16",
+                    "UPDATE sessions SET id = ?1, project_path = ?2, title = ?3, started_at = ?4, last_activity_at = ?5, model_provider = ?6, cli_version = ?7, message_count = ?8, model = ?9, input_tokens = ?10, cached_input_tokens = ?11, output_tokens = ?12, reasoning_tokens = ?13, total_tokens = ?14, synced_at = ?15, is_subagent = ?17, schema_version = ?18 WHERE file_path = ?16",
                     params![
                         meta.id,
                         meta.project_path,
@@ -381,14 +397,15 @@ fn sync_sessions_inner(
                         parsed.total_tokens,
                         now,
                         key,
-                        meta.is_subagent
+                        meta.is_subagent,
+                        SESSIONS_SCHEMA_VERSION_NUM
                     ],
                 )
                 .map_err(|e| e.to_string())?;
             } else {
                 tx.execute(
-                    "INSERT INTO sessions (id, project_path, file_path, title, started_at, last_activity_at, mtime_secs, file_size, model_provider, cli_version, message_count, model, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, total_tokens, content, synced_at, is_subagent)
-                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
+                    "INSERT INTO sessions (id, project_path, file_path, title, started_at, last_activity_at, mtime_secs, file_size, model_provider, cli_version, message_count, model, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, total_tokens, content, synced_at, is_subagent, schema_version)
+                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)
                      ON CONFLICT(id) DO UPDATE SET
                         project_path = excluded.project_path, file_path = excluded.file_path,
                         title = excluded.title, started_at = excluded.started_at,
@@ -399,7 +416,7 @@ fn sync_sessions_inner(
                         cached_input_tokens = excluded.cached_input_tokens, output_tokens = excluded.output_tokens,
                         reasoning_tokens = excluded.reasoning_tokens, total_tokens = excluded.total_tokens,
                         content = excluded.content, synced_at = excluded.synced_at,
-                        is_subagent = excluded.is_subagent",
+                        is_subagent = excluded.is_subagent, schema_version = excluded.schema_version",
                     params![
                         meta.id,
                         meta.project_path,
@@ -420,7 +437,8 @@ fn sync_sessions_inner(
                         parsed.total_tokens,
                         "",
                         now,
-                        meta.is_subagent
+                        meta.is_subagent,
+                        SESSIONS_SCHEMA_VERSION_NUM
                     ],
                 )
                 .map_err(|e| e.to_string())?;
@@ -544,27 +562,44 @@ fn sync_sessions_inner(
             .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
 
+        let failed = failed_files.len();
+        let has_transient_failure = {
+            let mut previous = FAILED_SESSION_FILES
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let prev_map = previous.as_ref();
+            let transient = failed_files
+                .iter()
+                .any(|(path, signature)| prev_map.and_then(|map| map.get(path)) != Some(signature));
+            *previous = (!failed_files.is_empty()).then_some(failed_files);
+            transient
+        };
+
         // 记录本次同步时间、下次同步时间与当前入库规则版本。
-        // 手动同步与自动同步统一在这里刷新，调度器据此决定重启后是否需要同步。
-        let delay = if failed == 0 { SESSION_SYNC_INTERVAL_SECONDS } else { 60 };
+        // 只要本次同步完整结束，即推进 schema 版本，避免单个长期损坏/空文件把同步锁进 60s 全量重解析循环；
+        // 失败文件未入库，后续修改后仍会在增量同步中自动重试。
+        let delay = if has_transient_failure {
+            60
+        } else {
+            SESSION_SYNC_INTERVAL_SECONDS
+        };
         let next_sync_at = (Utc::now() + chrono::Duration::seconds(delay)).to_rfc3339();
-        if failed == 0 {
-            db.execute(
-                "INSERT INTO configs (key, content) VALUES ('sessions_last_synced_at', ?1) ON CONFLICT(key) DO UPDATE SET content = ?1",
-                params![scan_started_at],
-            ).map_err(|e| e.to_string())?;
-        }
+        db.execute(
+            "INSERT INTO configs (key, content) VALUES ('sessions_last_synced_at', ?1) ON CONFLICT(key) DO UPDATE SET content = ?1",
+            params![scan_started_at],
+        )
+        .map_err(|e| e.to_string())?;
         set_config_value(&db, "sessions_last_sync_failed", &failed.to_string());
         db.execute(
             "INSERT INTO configs (key, content) VALUES ('sessions_next_sync_at', ?1) ON CONFLICT(key) DO UPDATE SET content = ?1",
             params![next_sync_at],
-        ).map_err(|e| e.to_string())?;
-        if failed == 0 {
-            db.execute(
-                "INSERT INTO configs (key, content) VALUES ('sessions_schema_version', ?1) ON CONFLICT(key) DO UPDATE SET content = ?1",
-                params![SESSIONS_SCHEMA_VERSION],
-            ).map_err(|e| e.to_string())?;
-        }
+        )
+        .map_err(|e| e.to_string())?;
+        db.execute(
+            "INSERT INTO configs (key, content) VALUES ('sessions_schema_version', ?1) ON CONFLICT(key) DO UPDATE SET content = ?1",
+            params![SESSIONS_SCHEMA_VERSION],
+        )
+        .map_err(|e| e.to_string())?;
 
         // 额度被会话感知更新的账号 → 通知前端刷新展示（复用额度刷新事件）。
         for account_id in &usage_updated_accounts {
@@ -576,19 +611,22 @@ fn sync_sessions_inner(
             );
         }
 
-        Ok::<SessionSyncResult, String>(SessionSyncResult {
-            total,
-            imported,
-            updated,
-            removed,
-            skipped,
-            duplicates,
-            failed,
-            projects,
-            session_count: session_count as usize,
-            subagent_count: subagent_count as usize,
-            synced_at: now,
-        })
+        Ok::<(SessionSyncResult, bool), String>((
+            SessionSyncResult {
+                total,
+                imported,
+                updated,
+                removed,
+                skipped,
+                duplicates,
+                failed,
+                projects,
+                session_count: session_count as usize,
+                subagent_count: subagent_count as usize,
+                synced_at: now,
+            },
+            has_transient_failure,
+        ))
     })();
 
     let result = result.map_err(|error| {
@@ -605,7 +643,8 @@ fn sync_sessions_inner(
             set_config_value(&db, "sessions_next_sync_at", &(Utc::now() + chrono::Duration::seconds(60)).to_rfc3339());
         };
     }
-    run.failed = result.as_ref().map_or(true, |summary| summary.failed > 0);
+    run.failed = result.as_ref().map_or(true, |(_, has_transient_failure)| *has_transient_failure);
+    let result = result.map(|(summary, _)| summary);
     drop(run);
     if let Err(error) = &result {
         crate::logging::error("session-sync", "会话同步失败，请在会话管理中查看错误详情并重试。");
@@ -628,6 +667,7 @@ fn sync_sessions_inner(
 static SESSION_SYNC_REQUESTED: AtomicBool = AtomicBool::new(false);
 static SESSION_SYNC_CHECKING: AtomicBool = AtomicBool::new(false);
 static SESSION_SYNC_RETRY_AT: Mutex<Option<Instant>> = Mutex::new(None);
+static FAILED_SESSION_FILES: Mutex<Option<HashMap<PathBuf, (i64, i64)>>> = Mutex::new(None);
 
 struct SessionRun {
     app: tauri::AppHandle,

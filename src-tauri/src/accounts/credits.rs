@@ -239,12 +239,22 @@ fn build_consume_error(status: u16, body: &str) -> String {
         })
         .filter(|message| !message.trim().is_empty());
 
+    if matches!(status, 401 | 403) {
+        return match api_message {
+            Some(message) => format!(
+                "使用重置卡失败（HTTP {status}：{message}）：Access Token 已失效或无权访问，请重新输入 Access Token"
+            ),
+            None => format!(
+                "使用重置卡失败（HTTP {status}）：Access Token 已失效或无权访问，请重新输入 Access Token"
+            ),
+        };
+    }
+
     if let Some(message) = api_message {
         return format!("使用重置卡失败（HTTP {status}）：{message}");
     }
 
     let generic = match status {
-        401 | 403 => "Access Token 已失效或无权访问，请重新输入 Access Token".to_string(),
         429 => "请求过于频繁，请稍后再试".to_string(),
         _ => String::new(),
     };

@@ -8,6 +8,7 @@ import { ChevronRight } from 'lucide-react';
 interface SessionEntryViewProps {
   entry: SessionEntry;
   showRawRecord: boolean;
+  virtualize?: boolean;
   matches: TextMatch[];
   matchSource: 'text' | 'raw';
   keyword: string;
@@ -16,7 +17,7 @@ interface SessionEntryViewProps {
 }
 
 const SessionEntryView = memo(function SessionEntryView({
-  entry, showRawRecord, matches, matchSource, keyword, firstMatchIndex, activeMatchIndex,
+  entry, showRawRecord, virtualize = false, matches, matchSource, keyword, firstMatchIndex, activeMatchIndex,
 }: SessionEntryViewProps) {
   const [expanded, setExpanded] = useState(false);
   const [rawExpanded, setRawExpanded] = useState(false);
@@ -53,7 +54,13 @@ const SessionEntryView = memo(function SessionEntryView({
     <article
       ref={articleRef}
       className={`min-w-0 border-b border-[var(--hairline-divider)] last:border-b-0 ${entry.defaultCollapsed ? 'py-2' : 'py-5'}`}
-      style={revealMatch ? undefined : { contentVisibility: 'auto', containIntrinsicSize: 'auto 64px' }}
+      style={
+        revealMatch
+          ? undefined
+          : virtualize
+            ? { contentVisibility: 'auto', containIntrinsicSize: entry.defaultCollapsed ? 'auto 44px' : 'auto 180px' }
+            : { contain: 'layout style' }
+      }
     >
       {entry.defaultCollapsed ? (
         <button

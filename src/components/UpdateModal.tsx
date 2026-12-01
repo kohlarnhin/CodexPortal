@@ -130,7 +130,7 @@ export default function UpdateModal({ updater }: UpdateModalProps) {
             variant="default"
             size="sm"
             onClick={() => void installUpdate()}
-            disabled={isBusy}
+            disabled={isBusy || status === 'checking'}
             className="min-w-[96px]"
           >
             {isBusy && <LoaderCircle size={13} strokeWidth={2.5} className="animate-spin" />}

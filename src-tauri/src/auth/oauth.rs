@@ -208,15 +208,33 @@ fn exchange_oauth_code(
         .as_ref()
         .and_then(|(meta, _)| meta.chatgpt_plan_type.clone())
         .or(at_meta.chatgpt_plan_type);
-    let chatgpt_account_id = id_meta
+    let id_explicit_account_id = id_meta
+        .as_ref()
+        .filter(|(meta, _)| !meta.chatgpt_account_id_is_fallback)
+        .and_then(|(meta, _)| meta.chatgpt_account_id.clone());
+    let at_explicit_account_id = (!at_meta.chatgpt_account_id_is_fallback)
+        .then(|| at_meta.chatgpt_account_id.clone())
+        .flatten();
+    let explicit_account_id = id_explicit_account_id.or(at_explicit_account_id);
+    let fallback_account_id = id_meta
         .as_ref()
         .and_then(|(meta, _)| meta.chatgpt_account_id.clone())
         .or(at_meta.chatgpt_account_id);
+    let chatgpt_account_id_is_fallback =
+        explicit_account_id.is_none() && fallback_account_id.is_some();
+    let chatgpt_account_id = explicit_account_id.or(fallback_account_id);
+
+    let chatgpt_account_is_fedramp = id_meta
+        .as_ref()
+        .and_then(|(meta, _)| meta.chatgpt_account_is_fedramp_claim)
+        .or(at_meta.chatgpt_account_is_fedramp_claim);
 
     Ok(RtTokenInfo {
         email,
         chatgpt_plan_type,
         chatgpt_account_id,
+        chatgpt_account_id_is_fallback,
+        chatgpt_account_is_fedramp,
         id_token: Some(response.id_token),
         access_token: response.access_token,
         refresh_token: response.refresh_token,
@@ -264,6 +282,7 @@ pub(crate) async fn start_oauth_login(app: tauri::AppHandle) -> Result<OAuthLogi
         oauth.state = Some(state.clone());
         oauth.redirect_uri = Some(redirect_uri.clone());
         oauth.callback_code = None;
+        oauth.exchanging = false;
     }
 
     // 后台线程等待回调，直到收到有效回调、超时或被新的登录替换。
@@ -275,30 +294,32 @@ pub(crate) async fn start_oauth_login(app: tauri::AppHandle) -> Result<OAuthLogi
     Ok(OAuthLoginInfo { url, redirect_uri })
 }
 
-/// 检查本地是否已捕获回调；若已捕获则兑换 token 并返回账号信息。
+/// 检查本地是否已捕获回调；若已捕获则原子认领并兑换 token，返回账号信息。
 #[tauri::command]
 pub(crate) async fn check_oauth_callback(
     state: State<'_, AppState>,
 ) -> Result<Option<RtTokenInfo>, String> {
-    let (code, verifier, redirect_uri) = {
+    let (code, expected_state, verifier, redirect_uri) = {
         let mut oauth = state.oauth.lock().map_err(|e| e.to_string())?;
-        (
-            oauth.callback_code.take(),
+        if oauth.exchanging {
+            return Ok(None);
+        }
+        let Some(code) = oauth.callback_code.take() else {
+            return Ok(None);
+        };
+        let (Some(expected_state), Some(verifier), Some(redirect_uri)) = (
+            oauth.state.clone(),
             oauth.code_verifier.clone(),
             oauth.redirect_uri.clone(),
-        )
-    };
-
-    let Some(code) = code else {
-        return Ok(None);
+        ) else {
+            return Ok(None);
+        };
+        oauth.exchanging = true;
+        (code, expected_state, verifier, redirect_uri)
     };
 
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let mut info = exchange_oauth_code(
-            &code,
-            &redirect_uri.unwrap_or_default(),
-            &verifier.unwrap_or_default(),
-        )?;
+        let mut info = exchange_oauth_code(&code, &redirect_uri, &verifier)?;
         // Team 等账号的 JWT 可能不带订阅类型：尽力从额度接口补全，徽标立即显示。
         backfill_plan_from_usage(&mut info);
         Ok::<RtTokenInfo, String>(info)
@@ -307,7 +328,7 @@ pub(crate) async fn check_oauth_callback(
     .map_err(|e| format!("OAuth 兑换任务失败：{e}"))
     .and_then(|result| result);
 
-    clear_oauth_session(&state);
+    clear_oauth_session_if_matches(&state, &expected_state);
     result.map(Some)
 }
 
@@ -321,42 +342,60 @@ pub(crate) async fn complete_oauth_login(
         parse_callback_query(&redirect_url).ok_or_else(|| "无法从回调地址解析 code".to_string())?;
 
     let (expected_state, verifier, redirect_uri) = {
-        let oauth = state.oauth.lock().map_err(|e| e.to_string())?;
-        (
+        let mut oauth = state.oauth.lock().map_err(|e| e.to_string())?;
+        let (Some(expected_state), Some(verifier), Some(redirect_uri)) = (
             oauth.state.clone(),
             oauth.code_verifier.clone(),
             oauth.redirect_uri.clone(),
-        )
-    };
-    if let Some(expected) = expected_state {
-        if callback_state != expected {
+        ) else {
+            return Err("当前没有进行中的 OAuth 登录，请重新发起登录".to_string());
+        };
+        if callback_state != expected_state {
             return Err("回调地址的 state 不匹配，请确认是本次登录生成的地址".to_string());
         }
-    }
+        if oauth.exchanging {
+            return Err("正在完成 OAuth 认证，请稍候。".to_string());
+        }
+        oauth.exchanging = true;
+        (expected_state, verifier, redirect_uri)
+    };
 
-    let info = tauri::async_runtime::spawn_blocking(move || {
-        let mut info = exchange_oauth_code(
-            &code,
-            &redirect_uri.unwrap_or_default(),
-            &verifier.unwrap_or_default(),
-        )?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let mut info = exchange_oauth_code(&code, &redirect_uri, &verifier)?;
         // Team 等账号的 JWT 可能不带订阅类型：尽力从额度接口补全，徽标立即显示。
         backfill_plan_from_usage(&mut info);
         Ok::<RtTokenInfo, String>(info)
     })
     .await
-    .map_err(|e| format!("OAuth 兑换任务失败：{e}"))??;
+    .map_err(|e| format!("OAuth 兑换任务失败：{e}"))
+    .and_then(|result| result);
 
-    clear_oauth_session(&state);
-    Ok(info)
+    if result.is_ok() {
+        clear_oauth_session_if_matches(&state, &expected_state);
+    } else {
+        // 粘贴错误或临时网络错误时保留当前会话并释放兑换锁，允许用户修正后原地重试。
+        release_oauth_exchange_if_matches(&state, &expected_state);
+    }
+    result
 }
 
-fn clear_oauth_session(state: &AppState) {
+fn release_oauth_exchange_if_matches(state: &AppState, expected_state: &str) {
     if let Ok(mut oauth) = state.oauth.lock() {
-        oauth.code_verifier = None;
-        oauth.state = None;
-        oauth.redirect_uri = None;
-        oauth.callback_code = None;
+        if oauth.state.as_deref() == Some(expected_state) {
+            oauth.exchanging = false;
+        }
+    }
+}
+
+fn clear_oauth_session_if_matches(state: &AppState, expected_state: &str) {
+    if let Ok(mut oauth) = state.oauth.lock() {
+        if oauth.state.as_deref() == Some(expected_state) {
+            oauth.code_verifier = None;
+            oauth.state = None;
+            oauth.redirect_uri = None;
+            oauth.callback_code = None;
+            oauth.exchanging = false;
+        }
     }
 }
 

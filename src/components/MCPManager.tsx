@@ -40,6 +40,7 @@ export default function MCPManager() {
   const [showDiffModal, setShowDiffModal] = useState(false);
   const [pendingDiffs, setPendingDiffs] = useState<DiffItem[]>([]);
   const [pendingConfig, setPendingConfig] = useState<any>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const [formName, setFormName] = useState('');
   const [formType, setFormType] = useState<'stdio' | 'http'>('stdio');
@@ -251,13 +252,16 @@ export default function MCPManager() {
   };
 
   const confirmSave = async () => {
-    if (!pendingConfig) return;
+    if (!pendingConfig || isSaving) return;
+    setIsSaving(true);
     try {
       await saveConfig(pendingConfig);
       setShowDiffModal(false);
       setPendingConfig(null);
     } catch (err: any) {
       toast.error(errorMessage(err), { title: 'MCP 配置保存失败' });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -644,9 +648,10 @@ export default function MCPManager() {
 
       <DiffModal
         isOpen={showDiffModal}
-        onClose={() => setShowDiffModal(false)}
-        onConfirm={confirmSave}
+        onClose={() => { if (!isSaving) setShowDiffModal(false); }}
+        onConfirm={() => void confirmSave()}
         diffs={pendingDiffs}
+        confirmDisabled={isSaving}
       />
     </div>
   );

@@ -14,7 +14,7 @@ use crate::accounts::usage::{
     sync_active_oauth_account, AccountUsage,
 };
 use crate::auth::{
-    account_type, apply_auth_json, apply_auth_json_if_pat, build_auth_json, can_apply_auth_json,
+    account_type, apply_auth_json, build_auth_json, can_apply_auth_json,
     exchange_refresh_token, exchange_rt_for_at, extract_personal_access_token,
     resolve_auth_json_credential, resolve_token_metadata, update_oauth_auth_json, AuthJsonCredential,
     AccountType, RtTokenInfo,
@@ -307,10 +307,13 @@ fn reauth_oauth_account_in_db(
     db.execute(
         "UPDATE accounts SET auth_json_content = ?1, access_token = ?2, refresh_token = ?3,
          at_expires_at = ?4, chatgpt_plan_type = COALESCE(?5, chatgpt_plan_type),
-         chatgpt_account_id = COALESCE(?6, chatgpt_account_id), notes = ?7,
+         chatgpt_account_id = COALESCE(?6, chatgpt_account_id),
+         chatgpt_account_is_fedramp = COALESCE(?10, chatgpt_account_is_fedramp),
+         notes = ?7,
          updated_at = ?8, reset_credits_json = NULL WHERE id = ?9",
         params![content, info.access_token, info.refresh_token, expiry, info.chatgpt_plan_type,
-            info.chatgpt_account_id, normalized_notes(notes), Utc::now().to_rfc3339(), id],
+            info.chatgpt_account_id, normalized_notes(notes), Utc::now().to_rfc3339(), id,
+            info.chatgpt_account_is_fedramp.map(|v| v as i32)],
     ).map_err(|error| error.to_string())?;
     Ok((content, active))
 }
@@ -323,14 +326,24 @@ pub(crate) async fn reauth_oauth_account(
     email: String,
     chatgpt_plan_type: Option<String>,
     chatgpt_account_id: Option<String>,
+    chatgpt_account_is_fedramp: Option<bool>,
     id_token: Option<String>,
     access_token: String,
     refresh_token: String,
     at_expires_at: i64,
     notes: Option<String>,
 ) -> Result<Account, String> {
-    let info = RtTokenInfo { email, chatgpt_plan_type, chatgpt_account_id, id_token,
-        access_token, refresh_token, at_expires_at };
+    let info = RtTokenInfo {
+        email,
+        chatgpt_plan_type,
+        chatgpt_account_id,
+        chatgpt_account_id_is_fallback: false,
+        chatgpt_account_is_fedramp,
+        id_token,
+        access_token,
+        refresh_token,
+        at_expires_at,
+    };
     let _switch_guard = ACCOUNT_SWITCH_LOCK.try_lock()
         .map_err(|_| "正在切换账号并重启 Codex，请稍候。".to_string())?;
     {
@@ -371,6 +384,7 @@ pub(crate) async fn save_rt_account(
     email: String,
     chatgpt_plan_type: Option<String>,
     chatgpt_account_id: Option<String>,
+    chatgpt_account_is_fedramp: Option<bool>,
     id_token: Option<String>,
     access_token: String,
     refresh_token: String,
@@ -383,6 +397,8 @@ pub(crate) async fn save_rt_account(
             email,
             chatgpt_plan_type,
             chatgpt_account_id,
+            chatgpt_account_id_is_fallback: false,
+            chatgpt_account_is_fedramp,
             id_token,
             access_token,
             refresh_token,
@@ -510,7 +526,7 @@ async fn insert_rt_account(
         is_active: false,
         access_token: Some(info.access_token),
         chatgpt_account_id: info.chatgpt_account_id,
-        chatgpt_account_is_fedramp: false,
+        chatgpt_account_is_fedramp: info.chatgpt_account_is_fedramp.unwrap_or(false),
         refresh_token: Some(info.refresh_token),
         at_expires_at: Some(at_expires),
     };
@@ -543,6 +559,7 @@ pub(crate) async fn add_account(
 
 #[tauri::command]
 pub(crate) async fn update_account(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     id: String,
     token: String,
@@ -606,16 +623,19 @@ pub(crate) async fn update_account(
 
     if !token_changed {
         // PAT 未变化：仅更新备注，保留已有信息与额度，不调用 whoami。
-        let db = state.db.lock().map_err(|e| e.to_string())?;
-        let rows = db
-            .execute(
-                "UPDATE accounts SET notes = ?1, updated_at = ?2 WHERE id = ?3",
-                params![notes, now, id],
-            )
-            .map_err(|e| e.to_string())?;
-        if rows == 0 {
-            return Err("Account not found".to_string());
+        {
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            let rows = db
+                .execute(
+                    "UPDATE accounts SET notes = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![notes, now, id],
+                )
+                .map_err(|e| e.to_string())?;
+            if rows == 0 {
+                return Err("Account not found".to_string());
+            }
         }
+        let _ = app.emit("accounts-updated", ());
         return Ok(Account {
             id,
             account_type: AccountType::Chatgpt,
@@ -652,30 +672,110 @@ pub(crate) async fn update_account(
     .await
     .map_err(|e| format!("Token 校验任务失败：{e}"))??;
 
-    let mut db = state.db.lock().map_err(|e| e.to_string())?;
-    let tx = db.transaction().map_err(|e| e.to_string())?;
+    let _switch_guard = ACCOUNT_SWITCH_LOCK
+        .try_lock()
+        .map_err(|_| "正在切换账号并重启 Codex，请稍候。".to_string())?;
+    let _refresh_guard = begin_account_refresh(&state, &id, None)?;
 
-    let rows_affected = tx
-        .execute(
-            "UPDATE accounts SET name = ?1, auth_json_content = ?2, notes = ?3, updated_at = ?4, plan_type = 'weekly', usage_json = NULL, usage_updated_at = NULL, next_refresh_at = NULL, access_token = NULL, refresh_token = NULL, at_expires_at = NULL, reset_credits_json = NULL, chatgpt_plan_type = ?5, chatgpt_account_id = ?6, chatgpt_account_is_fedramp = ?7 WHERE id = ?8",
-            params![meta.email, auth_json_content, notes, now, meta.chatgpt_plan_type, meta.chatgpt_account_id, meta.chatgpt_account_is_fedramp as i32, id],
+    let (saved_id, current_is_active, current_is_disabled) = {
+        let mut db = state.db.lock().map_err(|e| e.to_string())?;
+        let tx = db.transaction().map_err(|e| e.to_string())?;
+
+        let (current_auth_json_content, current_name, current_account_id, current_is_active, current_is_disabled): (
+            String,
+            String,
+            Option<String>,
+            bool,
+            bool,
+        ) = tx
+            .query_row(
+                "SELECT auth_json_content, name, chatgpt_account_id, is_active, is_disabled FROM accounts WHERE id = ?1",
+                params![id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                        row.get::<_, i32>(3)? == 1,
+                        row.get::<_, bool>(4)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "Account not found".to_string())?;
+        if account_type(&current_auth_json_content) == AccountType::OpenaiApiKey {
+            return Err("请通过 API Key 表单编辑该账号".to_string());
+        }
+
+        // 更换为另一身份的 PAT 时，结束旧活跃时段并更换账号 ID，避免旧会话额度错误归属到新身份。
+        let identity_changed = !current_name.eq_ignore_ascii_case(&meta.email)
+            || current_account_id
+                .as_ref()
+                .zip(meta.chatgpt_account_id.as_ref())
+                .is_some_and(|(stored, new)| stored != new);
+        let target_id = if identity_changed {
+            Uuid::new_v4().to_string()
+        } else {
+            id.clone()
+        };
+
+        tx.execute(
+            "UPDATE accounts SET id = ?9, name = ?1, auth_json_content = ?2, notes = ?3, updated_at = ?4, plan_type = 'weekly', usage_json = NULL, usage_updated_at = NULL, next_refresh_at = NULL, access_token = NULL, refresh_token = NULL, at_expires_at = NULL, reset_credits_json = NULL, chatgpt_plan_type = ?5, chatgpt_account_id = ?6, chatgpt_account_is_fedramp = ?7 WHERE id = ?8",
+            params![meta.email, auth_json_content, notes, now, meta.chatgpt_plan_type, meta.chatgpt_account_id, meta.chatgpt_account_is_fedramp as i32, id, target_id],
         )
         .map_err(|e| e.to_string())?;
 
-    if rows_affected == 0 {
-        return Err("Account not found".to_string());
-    }
-    tx.commit().map_err(|e| e.to_string())?;
+        if identity_changed {
+            tx.execute(
+                "UPDATE account_active_periods SET ended_at = ?1 WHERE account_id = ?2 AND ended_at IS NULL",
+                params![now, id],
+            )
+            .map_err(|e| e.to_string())?;
+            if current_is_active {
+                tx.execute(
+                    "INSERT INTO account_active_periods (account_id, started_at) VALUES (?1, ?2)",
+                    params![target_id, now],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
 
-    if is_active {
-        apply_auth_json_if_pat(&auth_json_content);
+        let previous_auth_json = if current_is_active {
+            crate::codex::paths::codex_home()
+                .ok()
+                .and_then(|home| fs::read_to_string(home.join("auth.json")).ok())
+        } else {
+            None
+        };
+        if current_is_active {
+            apply_auth_json(&auth_json_content)?;
+        }
+        if let Err(commit_err) = tx.commit() {
+            if let Some(previous) = previous_auth_json {
+                let _ = apply_auth_json(&previous);
+            }
+            return Err(commit_err.to_string());
+        }
+        if current_is_active {
+            crate::codex::events::pause_for_account_switch(&app);
+        }
+        (target_id, current_is_active, current_is_disabled)
+    };
+
+    let _ = app.emit("accounts-updated", ());
+    if current_is_active {
+        request_session_sync();
+        restart_after_account_switch(&app).await;
     }
+    drop(_refresh_guard);
+    drop(_switch_guard);
 
     Ok(Account {
-        id,
+        id: saved_id,
         account_type: AccountType::Chatgpt,
         auth_method: AuthMethod::Pat,
-        enabled: !existing_is_disabled,
+        enabled: !current_is_disabled,
         name: meta.email,
         auth_json_content,
         notes,
@@ -689,7 +789,7 @@ pub(crate) async fn update_account(
         chatgpt_plan_type: meta.chatgpt_plan_type,
         has_access_token: false,
         reset_credits: None,
-        is_active,
+        is_active: current_is_active,
         access_token: None,
         chatgpt_account_id: meta.chatgpt_account_id,
         chatgpt_account_is_fedramp: meta.chatgpt_account_is_fedramp,
@@ -1002,6 +1102,8 @@ mod tests {
             email: "TEST@example.invalid".to_string(),
             chatgpt_plan_type: Some("plus".to_string()),
             chatgpt_account_id: Some("workspace".to_string()),
+            chatgpt_account_id_is_fallback: false,
+            chatgpt_account_is_fedramp: Some(false),
             id_token: Some("test-id-token".to_string()),
             access_token: "test-new-access".to_string(),
             refresh_token: "test-new-refresh".to_string(),

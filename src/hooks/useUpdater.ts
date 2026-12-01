@@ -21,6 +21,7 @@ export interface UpdaterController {
   installMode: 'installer' | 'portable';
   update: Update | null;
   error: string | null;
+  errorSource: 'check' | 'install' | null;
   downloadProgress: number | null;
   isModalOpen: boolean;
   isBusy: boolean;
@@ -54,10 +55,14 @@ export function useUpdater(): UpdaterController {
   const [promptRevision, setPromptRevision] = useState(0);
   const checkingRef = useRef(false);
   const installingRef = useRef(false);
+  const hasCheckedRef = useRef(false);
   const updateRef = useRef<Update | null>(null);
+  const pendingVersionRef = useRef<string | null>(null);
+  const [errorSource, setErrorSource] = useState<'check' | 'install' | null>(null);
 
   /** 记录已提醒过的新版本号到数据库，并同步本地状态。 */
   const recordPending = useCallback(async (version: string) => {
+    pendingVersionRef.current = version;
     setPendingVersion(version);
     try {
       await invoke('set_pending_update', { version });
@@ -68,6 +73,7 @@ export function useUpdater(): UpdaterController {
 
   /** 清除已记录的待更新版本，避免版本追上后仍显示旧提示。 */
   const clearPending = useCallback(async () => {
+    pendingVersionRef.current = null;
     setPendingVersion(null);
     try {
       await invoke('clear_pending_update');
@@ -81,8 +87,10 @@ export function useUpdater(): UpdaterController {
       if (checkingRef.current || installingRef.current) return;
 
       checkingRef.current = true;
+      hasCheckedRef.current = true;
       setStatus('checking');
       setError(null);
+      setErrorSource(null);
 
       try {
         const [mode, nextUpdate] = await Promise.all([
@@ -100,30 +108,34 @@ export function useUpdater(): UpdaterController {
         setUpdate(nextUpdate);
 
         if (nextUpdate) {
-          setStatus('available');
           // 自动检查（启动 / 1 小时定时）：已提醒过该版本则不重复弹窗；
-          // 手动点击"检查更新"始终弹出。检测到新版本即记录入库。
-          const shouldPrompt = !isAuto || pendingVersion !== nextUpdate.version;
+          // 手动点击"检查更新"始终弹出。检测到新版本即记录入库，入库完成后再开放安装按钮。
+          const shouldPrompt = !isAuto || pendingVersionRef.current !== nextUpdate.version;
           await recordPending(nextUpdate.version);
+          checkingRef.current = false;
+          setStatus('available');
           if (shouldPrompt) {
             setIsModalOpen(true);
             setPromptRevision(revision => revision + 1);
           }
         } else {
-          setStatus('up-to-date');
-          if (pendingVersion) {
+          if (pendingVersionRef.current) {
             await clearPending();
           }
+          checkingRef.current = false;
+          setStatus('up-to-date');
           if (showResult) setIsModalOpen(false);
         }
       } catch (checkError) {
+        checkingRef.current = false;
         setStatus('error');
+        setErrorSource('check');
         setError(`检查更新失败：${getErrorMessage(checkError)}`);
       } finally {
         checkingRef.current = false;
       }
     },
-    [pendingVersion, recordPending, clearPending],
+    [recordPending, clearPending],
   );
 
   const checkNow = useCallback(async () => {
@@ -137,10 +149,11 @@ export function useUpdater(): UpdaterController {
 
   const installUpdate = useCallback(async () => {
     const pendingUpdate = updateRef.current;
-    if (!pendingUpdate || installingRef.current) return;
+    if (!pendingUpdate || installingRef.current || checkingRef.current) return;
 
     installingRef.current = true;
     setError(null);
+    setErrorSource(null);
     setStatus('downloading');
     setDownloadProgress(null);
 
@@ -195,6 +208,7 @@ export function useUpdater(): UpdaterController {
     } catch (installError) {
       installingRef.current = false;
       setStatus('error');
+      setErrorSource('install');
       setError(`应用更新失败：${getErrorMessage(installError)}`);
     }
   }, [installMode]);
@@ -204,11 +218,12 @@ export function useUpdater(): UpdaterController {
     setIsModalOpen(false);
   }, []);
 
-  // 启动：加载已记录的新版本 + 异步检查一次（有更新则弹窗并跳转关于页）。
+  // 启动：加载已记录的新版本后再异步检查一次（有更新则弹窗并跳转关于页）。
   useEffect(() => {
     if (!import.meta.env.PROD) return;
 
     let cancelled = false;
+    let timer: number | undefined;
 
     (async () => {
       try {
@@ -216,25 +231,28 @@ export function useUpdater(): UpdaterController {
         if (cancelled) return;
         if (recorded) {
           const currentVersion = await getVersion();
-          if (cancelled) return;
+          if (cancelled || hasCheckedRef.current) return;
           if (isVersionNewer(recorded, currentVersion)) {
+            pendingVersionRef.current = recorded;
             setPendingVersion(recorded);
           } else {
+            pendingVersionRef.current = null;
             await invoke('clear_pending_update');
           }
         }
       } catch (err) {
         console.error('Failed to load pending update:', err);
       }
-    })();
 
-    const timer = window.setTimeout(() => {
-      void checkForUpdates(false, true);
-    }, 1_500);
+      if (cancelled) return;
+      timer = window.setTimeout(() => {
+        if (!cancelled) void checkForUpdates(false, true);
+      }, 1_500);
+    })();
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [checkForUpdates]);
 
@@ -256,6 +274,7 @@ export function useUpdater(): UpdaterController {
     installMode,
     update,
     error,
+    errorSource,
     downloadProgress,
     isModalOpen,
     isBusy,

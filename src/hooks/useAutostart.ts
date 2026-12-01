@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { enable, disable, isEnabled as isAutostartEnabled } from '@tauri-apps/plugin-autostart';
 
 const AUTOSTART_STORAGE_KEY = 'codex-portal.autostart-enabled';
@@ -12,6 +12,17 @@ const AUTOSTART_STORAGE_KEY = 'codex-portal.autostart-enabled';
  */
 const IS_DEV = import.meta.env.DEV;
 
+function readSavedPreference(): boolean | null {
+  try {
+    const raw = window.localStorage.getItem(AUTOSTART_STORAGE_KEY);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 开机自启动偏好。
  *
@@ -19,8 +30,10 @@ const IS_DEV = import.meta.env.DEV;
  * 并在挂载时把操作系统状态同步到该偏好，保证两者一致。
  */
 export function useAutostart() {
-  const [isEnabled, setIsEnabled] = useState(true);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isEnabled, setIsEnabled] = useState(() => readSavedPreference() ?? true);
+  const [isInitializing, setIsInitializing] = useState(true);
+  const [isToggling, setIsToggling] = useState(false);
+  const togglingRef = useRef(false);
 
   useEffect(() => {
     let disposed = false;
@@ -33,14 +46,23 @@ export function useAutostart() {
           return;
         }
 
-        let pref: string | null = null;
+        let storageAvailable = true;
+        let saved: boolean | null = null;
         try {
-          pref = window.localStorage.getItem(AUTOSTART_STORAGE_KEY);
+          const raw = window.localStorage.getItem(AUTOSTART_STORAGE_KEY);
+          if (raw === 'true') saved = true;
+          else if (raw === 'false') saved = false;
         } catch {
-          // 无持久化存储时按默认开启处理。
+          storageAvailable = false;
         }
 
-        const target = pref !== 'false';
+        if (!storageAvailable) {
+          const actual = await isAutostartEnabled();
+          if (!disposed) setIsEnabled(actual);
+          return;
+        }
+
+        const target = saved ?? true;
         if (target) {
           await enable();
         } else {
@@ -49,8 +71,14 @@ export function useAutostart() {
         if (!disposed) setIsEnabled(target);
       } catch (error) {
         console.error(IS_DEV ? '读取开机自启动状态失败' : '开机自启动初始化失败', error);
+        try {
+          const actual = await isAutostartEnabled();
+          if (!disposed) setIsEnabled(actual);
+        } catch {
+          // 忽略回读失败，保留当前偏好展示。
+        }
       } finally {
-        if (!disposed) setIsLoading(false);
+        if (!disposed) setIsInitializing(false);
       }
     })();
 
@@ -60,8 +88,10 @@ export function useAutostart() {
   }, []);
 
   const toggleAutostart = async (value: boolean) => {
-    if (IS_DEV) return;
+    if (IS_DEV || isInitializing || togglingRef.current) return;
 
+    togglingRef.current = true;
+    setIsToggling(true);
     setIsEnabled(value);
     try {
       if (value) {
@@ -69,20 +99,23 @@ export function useAutostart() {
       } else {
         await disable();
       }
-      try {
-        window.localStorage.setItem(AUTOSTART_STORAGE_KEY, String(value));
-      } catch {
-        // 持久化失败时仅保留内存状态。
-      }
+      window.localStorage.setItem(AUTOSTART_STORAGE_KEY, String(value));
     } catch (error) {
       console.error('开机自启动切换失败', error);
-      setIsEnabled(!value);
+      try {
+        setIsEnabled(await isAutostartEnabled());
+      } catch {
+        setIsEnabled(!value);
+      }
+    } finally {
+      togglingRef.current = false;
+      setIsToggling(false);
     }
   };
 
   return {
     isEnabled,
-    isLoading,
+    isLoading: isInitializing || isToggling,
     isReadOnly: IS_DEV,
     toggleAutostart,
   };

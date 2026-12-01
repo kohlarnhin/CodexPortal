@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { SessionRecord } from '../../types/session';
 import { formatDateTime, formatFileSize, formatRelativeTime } from '../../utils/time';
 import { formatTokens } from '../../utils/format';
-import { findTextMatches } from '../../utils/sessionSearch';
+import { findTextMatches, type TextMatch } from '../../utils/sessionSearch';
 import HighlightedText from './HighlightedText';
 import SessionCopyMenu from './SessionCopyMenu';
 import { Eye, Folder } from 'lucide-react';
+
+const EMPTY_MATCHES: TextMatch[] = [];
 
 interface SessionRowProps {
   session: SessionRecord;
@@ -15,13 +17,14 @@ interface SessionRowProps {
   onRevealInFinder: (session: SessionRecord) => void;
 }
 
-const SessionRow: React.FC<SessionRowProps> = ({
+const SessionRow: React.FC<SessionRowProps> = memo(({
   session,
   search = '',
   showProject = false,
   onOpenDetail,
   onRevealInFinder,
 }) => {
+  const idMatches = search ? findTextMatches(session.id, search) : EMPTY_MATCHES;
   return (
     <div
       data-no-press
@@ -34,14 +37,14 @@ const SessionRow: React.FC<SessionRowProps> = ({
           onOpenDetail(session);
         }
       }}
-      className="bento-card group flex min-h-[104px] min-w-0 cursor-pointer flex-col items-start justify-between gap-3.5 px-5 py-4.5 transition-colors hover:bg-[var(--hover)] @min-[700px]/page:flex-row"
+      className="bento-card group flex min-h-[104px] min-w-0 cursor-pointer flex-col items-start justify-between gap-3.5 [contain:layout_style] px-5 py-4.5 transition-colors hover:bg-[var(--hover)] @min-[700px]/page:flex-row"
     >
       <div className="w-full min-w-0 flex-1">
         <p className="line-clamp-2 break-words text-[14.5px] font-semibold leading-snug tracking-[-0.01em] text-foreground">
           {session.title}
         </p>
         <p className="mt-1.5 break-all font-mono text-caption text-[var(--label)]">
-          ID: <HighlightedText text={session.id} matches={findTextMatches(session.id, search)} />
+          ID: <HighlightedText text={session.id} matches={idMatches} />
         </p>
         {showProject && (
           <p className="mt-1 truncate text-label text-muted-foreground" title={session.projectPath}>
@@ -119,6 +122,6 @@ const SessionRow: React.FC<SessionRowProps> = ({
       </div>
     </div>
   );
-};
+});
 
 export default SessionRow;

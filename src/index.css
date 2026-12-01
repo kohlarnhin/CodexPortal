@@ -44,6 +44,7 @@
   --button-hover: #e8e8ed;
   --label: #86868b;
   --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  --card-selected-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
   --selected-shadow: inset 0 0 0 1px var(--hairline-selection), 0 1px 3px rgba(0, 0, 0, 0.07);
   --segment-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.11), 0 1px 3px rgba(0, 0, 0, 0.08);
   --popup-shadow: 0 12px 34px rgba(0, 0, 0, 0.13);
@@ -105,6 +106,7 @@
   --button-hover: #3b3b3d;
   --label: #adadb2;
   --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+  --card-selected-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
   --selected-shadow: inset 0 0 0 1px var(--hairline-selection), 0 1px 3px rgba(0, 0, 0, 0.32);
   --segment-shadow: var(--selected-shadow);
   --popup-shadow: 0 12px 34px rgba(0, 0, 0, 0.38);
@@ -218,26 +220,22 @@
   }
 }
 
-/* 细滚动条（悬停显隐） */
-::-webkit-scrollbar {
+/* 非 macOS 平台（如 Windows WebView2）使用轻量细滚动条；macOS 交回原生硬件合成 Overlay 滚动条。 */
+html[data-custom-scrollbar="true"] ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-::-webkit-scrollbar-track {
+html[data-custom-scrollbar="true"] ::-webkit-scrollbar-track {
   background: transparent;
 }
 
-::-webkit-scrollbar-thumb {
-  background-color: transparent;
+html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar);
   border-radius: 999px;
 }
 
-*:hover::-webkit-scrollbar-thumb {
-  background-color: var(--scrollbar);
-}
-
-::-webkit-scrollbar-thumb:hover {
+html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
   background-color: var(--scrollbar-hover);
 }
 
@@ -264,7 +262,7 @@
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--hairline-divider);
-    contain: paint;
+    contain: layout paint;
   }
 
   .bento-main {
@@ -276,23 +274,14 @@
     min-height: 0;
     flex-direction: column;
     isolation: isolate;
+    contain: layout paint;
   }
 
-  /* 卡片 0.5px 视觉发丝描边 */
-  :is(.bento-group, .bento-card)::after {
-    content: '';
-    position: absolute;
-    z-index: 5;
-    inset: 0;
-    border: 1px solid color-mix(in srgb, var(--frame-edge) 50%, transparent);
-    border-radius: inherit;
-    pointer-events: none;
-  }
-
+  /* 卡片 0.5px 视觉发丝描边（直接用原生 border，避免每张卡片额外创建 z-index 伪元素层） */
   .bento-group,
   .bento-card {
-    --frame-edge: var(--card-border);
     position: relative;
+    border: 1px solid var(--hairline-card);
     border-radius: 14px;
     background-color: var(--card);
   }
@@ -302,11 +291,8 @@
   }
 
   .bento-card-selected {
-    box-shadow: var(--selected-shadow);
-  }
-
-  .bento-card-selected::after {
-    --frame-edge: var(--selected-line);
+    border-color: var(--hairline-selection);
+    box-shadow: var(--card-selected-shadow);
   }
 
   .bento-group-title {
@@ -592,18 +578,21 @@
     min-width: 0;
     min-height: 0;
     flex-direction: column;
+    color-scheme: dark;
     border: 1px solid var(--console-border);
     border-radius: 14px;
     background: var(--console-surface);
     color: var(--console-foreground);
     overflow: hidden;
+    isolation: isolate;
+    contain: layout paint;
   }
 
-  .bento-console ::-webkit-scrollbar-thumb {
+  html[data-custom-scrollbar="true"] .bento-console ::-webkit-scrollbar-thumb {
     background-color: var(--console-scrollbar);
   }
 
-  .bento-console ::-webkit-scrollbar-thumb:hover {
+  html[data-custom-scrollbar="true"] .bento-console ::-webkit-scrollbar-thumb:hover {
     background-color: var(--console-scrollbar-hover);
   }
 
@@ -662,6 +651,8 @@
     min-width: 0;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
+    contain: layout style;
     padding: 0 var(--workspace-inset-inline) var(--workspace-inset-bottom);
   }
 
@@ -799,8 +790,8 @@ pre {
 
 .portal-logo-dot,
 .portal-logo-strip {
-  transform-box: view-box;
-  transform-origin: 50px 50px;
+  transform-origin: 50% 50%;
+  will-change: transform;
 }
 
 .portal-logo-dot {

@@ -105,6 +105,7 @@ const AccountModal: React.FC<AccountModalProps> = ({
   const [step, setStep] = useState<Step>('form');
   const [personalInfo, setPersonalInfo] = useState<TokenInfo | null>(null);
   const [rtInfo, setRtInfo] = useState<RtTokenInfo | null>(null);
+  const [rtSourceInput, setRtSourceInput] = useState<string | null>(null);
   const [oauthInfo, setOauthInfo] = useState<OAuthLoginInfo | null>(null);
   const [oauthRtInfo, setOauthRtInfo] = useState<RtTokenInfo | null>(null);
   const [manualUrl, setManualUrl] = useState('');
@@ -121,6 +122,7 @@ const AccountModal: React.FC<AccountModalProps> = ({
     setStep('form');
     setPersonalInfo(null);
     setRtInfo(null);
+    setRtSourceInput(null);
     setOauthInfo(null);
     setOauthRtInfo(null);
     setManualUrl('');
@@ -259,9 +261,15 @@ const AccountModal: React.FC<AccountModalProps> = ({
     setIsValidating(true);
     try {
       if (isRt) {
+        // Refresh Token 为一次性凭证；返回修改后若未改动输入，直接复用已兑换结果避免重复兑换失败。
+        if (rtInfo && rtSourceInput === input.trim()) {
+          setStep('confirm');
+          return;
+        }
         const info = await onExchangeRt(input);
         if (revision !== modalRevision.current) return;
         setRtInfo(info);
+        setRtSourceInput(input.trim());
       } else {
         const info = await onValidate(input.trim());
         if (revision !== modalRevision.current) return;
@@ -292,6 +300,7 @@ const AccountModal: React.FC<AccountModalProps> = ({
           email: rtToSave.email,
           chatgptPlanType: rtToSave.chatgptPlanType,
           chatgptAccountId: rtToSave.chatgptAccountId,
+          chatgptAccountIsFedramp: rtToSave.chatgptAccountIsFedramp,
           idToken: rtToSave.idToken,
           accessToken: rtToSave.accessToken,
           refreshToken: rtToSave.refreshToken,
@@ -677,7 +686,20 @@ const AccountModal: React.FC<AccountModalProps> = ({
             <div className="flex flex-col gap-3 border-t border-[var(--hairline-divider)] pt-3">
               {renderError()}
               <DialogFooter className="pt-0">
-                <Button type="button" variant="outline" size="sm" onClick={() => setStep('form')}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    modalRevision.current += 1;
+                    setIsValidating(false);
+                    setOauthInfo(null);
+                    setOauthRtInfo(null);
+                    setManualUrl('');
+                    setError(null);
+                    setStep('form');
+                  }}
+                >
                   返回
                 </Button>
               </DialogFooter>
@@ -719,7 +741,15 @@ const AccountModal: React.FC<AccountModalProps> = ({
               () => void handleConfirmSave(),
               !!reauthIdentityError,
               '返回修改',
-              () => setStep(isOauth ? 'oauth' : 'form'),
+              () => {
+                if (isOauth) {
+                  setOauthInfo(null);
+                  setOauthRtInfo(null);
+                  setManualUrl('');
+                  setError(null);
+                }
+                setStep('form');
+              },
             )}
           </div>
         )}

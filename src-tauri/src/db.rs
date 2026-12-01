@@ -185,7 +185,8 @@ pub(crate) fn init_db(conn: &Connection) -> SqlResult<()> {
             total_tokens INTEGER NOT NULL DEFAULT 0,
             content TEXT NOT NULL,
             synced_at TEXT NOT NULL,
-            is_subagent INTEGER NOT NULL DEFAULT 0
+            is_subagent INTEGER NOT NULL DEFAULT 0,
+            schema_version INTEGER NOT NULL DEFAULT 0
         )",
         [],
     )?;
@@ -200,6 +201,24 @@ pub(crate) fn init_db(conn: &Connection) -> SqlResult<()> {
             "ALTER TABLE sessions ADD COLUMN is_subagent INTEGER NOT NULL DEFAULT 0",
             [],
         )?;
+    }
+
+    let has_schema_version_column: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'schema_version')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_schema_version_column {
+        conn.execute(
+            "ALTER TABLE sessions ADD COLUMN schema_version INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+        // 旧库已按全局 schema 版本完成过同步时，回填已有行的版本号，避免无必要全量重解析。
+        if let Some(version) = get_config_value(conn, "sessions_schema_version")
+            .and_then(|value| value.parse::<i64>().ok())
+        {
+            conn.execute("UPDATE sessions SET schema_version = ?1", params![version])?;
+        }
     }
 
     // 同步收尾通过 MAX(synced_at) 检查汇总是否过期，使用索引避免读取大日志行。

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { DailyTokenUsage } from '../types/session';
 import { formatTokens } from '../utils/format';
 import { calcModelCost, formatCost } from '../utils/modelPricing';
@@ -177,10 +177,16 @@ interface StackedColumnChartProps {
 const StackedColumnChart: React.FC<StackedColumnChartProps> = ({ buckets, values, colors, ariaLabel, renderTooltip }) => {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
+  useEffect(() => {
+    setHoverIndex(null);
+  }, [buckets]);
+
+  const activeHoverIndex =
+    hoverIndex !== null && hoverIndex < buckets.length && hoverIndex < values.length ? hoverIndex : null;
   const columnTotals = values.map(row => row.reduce((sum, value) => sum + value, 0));
   const axisMax = niceCeil(Math.max(0, ...columnTotals));
   const tickIndexes = new Set([0, Math.floor((buckets.length - 1) / 2), buckets.length - 1]);
-  const tooltipOnRight = hoverIndex !== null && hoverIndex < buckets.length / 2;
+  const tooltipOnRight = activeHoverIndex !== null && activeHoverIndex < buckets.length / 2;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -216,7 +222,7 @@ const StackedColumnChart: React.FC<StackedColumnChartProps> = ({ buckets, values
                   <div
                     className={cn(
                       'flex w-full max-w-6 flex-col-reverse overflow-hidden rounded-t-[4px] transition-opacity',
-                      hoverIndex !== null && hoverIndex !== index && 'opacity-40',
+                      activeHoverIndex !== null && activeHoverIndex !== index && 'opacity-40',
                     )}
                     style={{ height: total > 0 ? `max(2px, ${(total / axisMax) * 100}%)` : 0 }}
                   >
@@ -237,16 +243,16 @@ const StackedColumnChart: React.FC<StackedColumnChartProps> = ({ buckets, values
             })}
           </div>
 
-          {hoverIndex !== null && (
+          {activeHoverIndex !== null && (
             <div
               className="bento-popup pointer-events-none absolute top-1 z-10 w-56 px-3 py-2.5 text-label"
               style={
                 tooltipOnRight
-                  ? { left: `calc(${((hoverIndex + 1) / buckets.length) * 100}% + 6px)` }
-                  : { right: `calc(${((buckets.length - hoverIndex) / buckets.length) * 100}% + 6px)` }
+                  ? { left: `calc(${((activeHoverIndex + 1) / buckets.length) * 100}% + 6px)` }
+                  : { right: `calc(${((buckets.length - activeHoverIndex) / buckets.length) * 100}% + 6px)` }
               }
             >
-              {renderTooltip(hoverIndex)}
+              {renderTooltip(activeHoverIndex)}
             </div>
           )}
         </div>

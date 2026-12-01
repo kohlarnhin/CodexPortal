@@ -79,6 +79,7 @@ export interface RtTokenInfo {
   email: string;
   chatgptPlanType?: string | null;
   chatgptAccountId?: string | null;
+  chatgptAccountIsFedramp?: boolean | null;
   idToken?: string | null;
   accessToken: string;
   refreshToken: string;
@@ -89,6 +90,7 @@ export interface SaveRtAccountParams {
   email: string;
   chatgptPlanType?: string | null;
   chatgptAccountId?: string | null;
+  chatgptAccountIsFedramp?: boolean | null;
   idToken?: string | null;
   accessToken: string;
   refreshToken: string;

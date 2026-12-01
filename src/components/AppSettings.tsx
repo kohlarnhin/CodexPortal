@@ -1,13 +1,17 @@
 import React from 'react';
+import type { useActivationModel } from '../hooks/useActivationModel';
 import { useQuotaQuietHours } from '../hooks/useQuotaQuietHours';
 import type { useSystemTray } from '../hooks/useSystemTray';
 import type { Appearance } from '../hooks/useAppearance';
+import { BUILTIN_MODELS } from '../utils/codexModels';
 import ToggleSwitch from './ToggleSwitch';
 import SegmentedControl from './SegmentedControl';
+import ModelSelect from './ModelSelect';
 import ModelPricingModal from './ModelPricingModal';
 import McpInstallModal from './McpInstallModal';
+import Button from './ui/button';
 import PageHeader from './ui/page-header';
-import { Check, Eye, LoaderCircle, Moon, Palette, PanelTop, Plug, Power, Table } from 'lucide-react';
+import { Check, Eye, LoaderCircle, Moon, Palette, PanelTop, Plug, Power, Table, Zap } from 'lucide-react';
 
 interface AppSettingsProps {
   appearance: Appearance;
@@ -19,6 +23,7 @@ interface AppSettingsProps {
   isAutoLaunchReadOnly: boolean;
   onToggleAutoLaunch: (value: boolean) => void;
   systemTray: ReturnType<typeof useSystemTray>;
+  activationModel: ReturnType<typeof useActivationModel>;
 }
 
 const APPEARANCE_OPTIONS = [
@@ -54,6 +59,7 @@ const AppSettings: React.FC<AppSettingsProps> = ({
   isAutoLaunchReadOnly,
   onToggleAutoLaunch,
   systemTray,
+  activationModel,
 }) => {
   const quietHours = useQuotaQuietHours();
   const quietHoursDisabled = quietHours.isLoading || quietHours.isSaving || !quietHours.settings;
@@ -158,6 +164,45 @@ const AppSettings: React.FC<AppSettingsProps> = ({
 
         {/* 额度调度 */}
         <SettingsGroup title="额度调度">
+          <div className="bento-list-row border-b border-[var(--hairline-divider)]">
+            <div className="flex min-w-0 items-center gap-3">
+              <SettingsIcon>
+                <Zap aria-hidden="true" size={15} />
+              </SettingsIcon>
+              <div className="min-w-0">
+                <label htmlFor="activation-model" className="text-subtitle font-medium text-foreground">激活模型</label>
+                <div id="activation-model-hint" className="mt-0.5 text-label text-muted-foreground">
+                  手动和自动激活额度窗口时使用的模型
+                </div>
+              </div>
+            </div>
+            {activationModel.model !== null ? (
+              <div className="flex shrink-0 items-center gap-2">
+                {activationModel.isSaving && (
+                  <span role="status" aria-label="正在保存激活模型" className="text-muted-foreground">
+                    <LoaderCircle aria-hidden="true" size={13} className="animate-spin motion-reduce:animate-none" />
+                  </span>
+                )}
+                <ModelSelect
+                  id="activation-model"
+                  describedBy="activation-model-hint"
+                  value={activationModel.model}
+                  onChange={value => void activationModel.saveModel(value)}
+                  models={BUILTIN_MODELS}
+                  selectionOnly
+                  disabled={activationModel.isSaving}
+                  className="w-48"
+                />
+              </div>
+            ) : activationModel.loadError ? (
+              <div className="flex shrink-0 items-center gap-2">
+                <span role="alert" title={activationModel.loadError} className="text-label text-destructive">读取失败</span>
+                <Button variant="outline" size="sm" onClick={activationModel.retryLoad}>重试</Button>
+              </div>
+            ) : (
+              <span role="status" className="text-label text-muted-foreground">读取中…</span>
+            )}
+          </div>
           <div>
             <div className="bento-list-row">
               <div className="flex min-w-0 items-center gap-3">

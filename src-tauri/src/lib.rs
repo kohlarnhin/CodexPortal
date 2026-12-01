@@ -6,6 +6,7 @@ mod http;
 mod logging;
 mod mcp;
 mod patrol;
+mod permissions;
 mod process;
 mod sessions;
 mod skills;
@@ -71,6 +72,8 @@ pub fn run() {
             });
             app.manage(codex::events::EventListenerState::default());
             app.manage(accounts::scheduling::ScheduleState::default());
+            // 在启动 MCP、托盘与巡检之前先同步整理账号活跃时段，保证各模块读取到一致的初始账号状态。
+            ensure_account_period_on_startup(&app.state::<AppState>());
             mcp::start(app.handle());
 
             tray::start(app.handle().clone())?;
@@ -90,14 +93,6 @@ pub fn run() {
                 });
             }
 
-            // 启动时整理账号活跃时段（关闭残留段 + 当前活跃账号开新段）。
-            {
-                let period_app = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    ensure_account_period_on_startup(&period_app.state::<AppState>());
-                });
-            }
-
             #[cfg(target_os = "macos")]
             if let Some(window) = app.get_webview_window("main") {
                 if let Err(error) = traffic_lights::install(&window) {
@@ -114,6 +109,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             logging::get_recent_logs,
             windows::set_window_theme,
+            permissions::permissions_status,
+            permissions::permission_request,
+            permissions::permission_open_settings,
+            permissions::permissions_restart,
             codex::events::get_codex_event_url,
             codex::events::get_codex_event_context,
             codex::events::save_codex_live_usage,
@@ -126,8 +125,10 @@ pub fn run() {
             tray::set_tray_icon,
             mcp::install::get_claude_mcp_status,
             mcp::install::install_claude_mcp,
+            mcp::install::uninstall_claude_mcp,
             mcp::install::get_codex_mcp_status,
             mcp::install::install_codex_mcp,
+            mcp::install::uninstall_codex_mcp,
             auth::validate_personal_token,
             auth::exchange_refresh_token,
             accounts::save_rt_account,
@@ -145,6 +146,8 @@ pub fn run() {
             accounts::scheduling::get_schedule_status,
             accounts::quiet_hours::get_quota_quiet_hours,
             accounts::quiet_hours::set_quota_quiet_hours,
+            accounts::messages::get_activation_model,
+            accounts::messages::set_activation_model,
             accounts::credits::get_reset_credits,
             accounts::credits::consume_reset_credit,
             accounts::usage::refresh_account_usage,

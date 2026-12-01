@@ -11,6 +11,9 @@
           var saved = localStorage.getItem('codex-portal.appearance');
           var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           if (dark) document.documentElement.classList.add('dark');
+          // macOS 使用原生硬件合成 Overlay 滚动条，仅非 Apple 平台启用自定义细滚动条。
+          var isApple = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+          if (!isApple) document.documentElement.dataset.customScrollbar = 'true';
         } catch (e) {}
       })();
     </script>
