@@ -9,13 +9,15 @@ import Input from './ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Check, CircleAlert, Info, LoaderCircle, MessageCircle, Settings } from 'lucide-react';
 
-const ACTIVATION_MODEL = 'gpt-5.6-luna';
+const DEFAULT_API_TEST_MODEL = 'gpt-5.6-luna';
 
 interface QuotaActivationModalProps {
   account: Account;
   onClose: () => void;
   isUsageRefreshing: boolean;
   isEmailMaskingEnabled: boolean;
+  activationModel: string | null;
+  isActivationModelSaving: boolean;
 }
 
 export default function QuotaActivationModal({
@@ -23,10 +25,12 @@ export default function QuotaActivationModal({
   onClose,
   isUsageRefreshing,
   isEmailMaskingEnabled,
+  activationModel,
+  isActivationModelSaving,
 }: QuotaActivationModalProps) {
   const isApiKey = isApiKeyAccount(account);
   const canSendTest = isApiKey ? account.canActivate : account.canRefreshUsage;
-  const [apiModel, setApiModel] = useState(ACTIVATION_MODEL);
+  const [apiModel, setApiModel] = useState(DEFAULT_API_TEST_MODEL);
   const [result, setResult] = useState<TestMessageResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -34,6 +38,8 @@ export default function QuotaActivationModal({
   const [copied, setCopied] = useState(false);
   const sending = useRef(false);
   const isBusy = isSending;
+  const sendDisabled = isUsageRefreshing || !canSendTest || (isApiKey ? !apiModel.trim() : isActivationModelSaving);
+  const displayedModel = result?.model ?? (isApiKey ? apiModel : activationModel);
 
   useEffect(() => {
     let disposed = false;
@@ -55,7 +61,7 @@ export default function QuotaActivationModal({
   }, [account.id]);
 
   const activateWindow = async () => {
-    if (sending.current || isUsageRefreshing || !canSendTest || (isApiKey && !apiModel.trim())) return;
+    if (sending.current || sendDisabled) return;
     sending.current = true;
     setIsSending(true);
     setResult(null);
@@ -64,7 +70,7 @@ export default function QuotaActivationModal({
     try {
       const response = await invoke<TestMessageResult>('send_test_message', {
         id: account.id,
-        model: isApiKey ? apiModel.trim() : ACTIVATION_MODEL,
+        model: isApiKey ? apiModel.trim() : null,
       });
       setResult(response);
     } catch (sendError) {
@@ -102,12 +108,12 @@ export default function QuotaActivationModal({
                 <Settings size={13} />
                 {isApiKey ? '测试配置' : '激活配置'}
               </span>
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--button-fill)] px-2.5 py-0.5 font-mono text-caption font-medium text-foreground">
-                  {result?.model || (isApiKey ? apiModel : ACTIVATION_MODEL)}
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span title={displayedModel ?? undefined} className="min-w-0 truncate rounded-full bg-[var(--button-fill)] px-2.5 py-0.5 font-mono text-caption font-medium text-foreground">
+                  {displayedModel ?? '使用设置中的模型'}
                 </span>
                 {!isApiKey && (
-                  <span className="inline-flex items-center rounded-full bg-[var(--button-fill)] px-2 py-0.5 text-caption text-muted-foreground">
+                  <span className="inline-flex shrink-0 items-center rounded-full bg-[var(--button-fill)] px-2 py-0.5 text-caption text-muted-foreground">
                     思考: low
                   </span>
                 )}
@@ -205,7 +211,7 @@ export default function QuotaActivationModal({
             variant="default"
             size="sm"
             onClick={() => void activateWindow()}
-            disabled={isBusy || isUsageRefreshing || !canSendTest || (isApiKey && !apiModel.trim())}
+            disabled={isBusy || sendDisabled}
             className="min-w-[96px]"
           >
             {isSending ? (

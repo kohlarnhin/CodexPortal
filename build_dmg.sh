@@ -1,6 +1,8 @@
 #!/bin/bash
 set -e
 
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/macos-signing-identity.sh"
+
 echo "🚀 开始构建 Codex Portal 生产版本..."
 echo "这可能需要几分钟时间，请耐心等待。"
 

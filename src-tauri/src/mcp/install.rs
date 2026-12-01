@@ -4,7 +4,10 @@ use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use toml_edit::{value, Array, DocumentMut, Item, Table, TableLike};
+
+static CLAUDE_CONFIG_LOCK: Mutex<()> = Mutex::new(());
 
 const SERVER_NAME: &str = "codex-portal";
 const SERVER_ARG: &str = "mcp";
@@ -66,15 +69,23 @@ fn merge(config: &mut Value, executable: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn install_at(path: &Path, executable: &Path) -> Result<(), String> {
-    let target = fs::canonicalize(path).map_err(|error| {
-        if error.kind() == io::ErrorKind::NotFound { "未检测到 Claude Code，请先启动 Claude Code。".into() }
-        else { error.to_string() }
-    })?;
-    let bytes = fs::read(&target).map_err(|error| error.to_string())?;
-    let mut config = serde_json::from_slice(&bytes).map_err(|error| format!("Claude Code 配置解析失败：{error}"))?;
-    merge(&mut config, executable)?;
-    let permissions = fs::metadata(&target).map_err(|error| error.to_string())?.permissions();
+fn remove_claude(config: &mut Value) -> Result<bool, String> {
+    let root = config
+        .as_object_mut()
+        .ok_or_else(|| "Claude Code 配置必须是 JSON 对象。".to_string())?;
+    let Some(servers_value) = root.get_mut("mcpServers") else {
+        return Ok(false);
+    };
+    let servers = servers_value
+        .as_object_mut()
+        .ok_or_else(|| "Claude Code 的 mcpServers 配置必须是 JSON 对象。".to_string())?;
+    Ok(servers.remove(SERVER_NAME).is_some())
+}
+
+fn write_json_atomic(target: &Path, expected_bytes: &[u8], config: &Value) -> Result<(), String> {
+    let permissions = fs::metadata(target)
+        .map_err(|error| error.to_string())?
+        .permissions();
     let temp = target.with_file_name(format!(".claude-mcp-{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| -> Result<(), String> {
         let mut options = OpenOptions::new();
@@ -85,14 +96,55 @@ fn install_at(path: &Path, executable: &Path) -> Result<(), String> {
             options.mode(0o600);
         }
         let mut file = options.open(&temp).map_err(|error| error.to_string())?;
-        file.set_permissions(permissions).map_err(|error| error.to_string())?;
-        serde_json::to_writer_pretty(&mut file, &config).map_err(|error| error.to_string())?;
+        file.set_permissions(permissions)
+            .map_err(|error| error.to_string())?;
+        serde_json::to_writer_pretty(&mut file, config).map_err(|error| error.to_string())?;
         file.write_all(b"\n").map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
         drop(file);
-        fs::rename(&temp, &target).map_err(|error| error.to_string())
+        // 写临时文件期间 Claude Code 也可能写入配置，替换前校验内容未变化，避免覆盖外部修改。
+        let current_bytes = fs::read(target).map_err(|error| error.to_string())?;
+        if current_bytes != expected_bytes {
+            return Err("Claude Code 配置刚刚被外部修改，请重试。".to_string());
+        }
+        fs::rename(&temp, target).map_err(|error| error.to_string())
     })();
-    if result.is_err() { let _ = fs::remove_file(&temp); }
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
     result
+}
+
+fn install_at(path: &Path, executable: &Path) -> Result<(), String> {
+    let _guard = CLAUDE_CONFIG_LOCK
+        .lock()
+        .map_err(|error| error.to_string())?;
+    let target = fs::canonicalize(path).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound { "未检测到 Claude Code，请先启动 Claude Code。".into() }
+        else { error.to_string() }
+    })?;
+    let bytes = fs::read(&target).map_err(|error| error.to_string())?;
+    let mut config = serde_json::from_slice(&bytes).map_err(|error| format!("Claude Code 配置解析失败：{error}"))?;
+    merge(&mut config, executable)?;
+    write_json_atomic(&target, &bytes, &config)
+}
+
+fn uninstall_at(path: &Path) -> Result<(), String> {
+    let _guard = CLAUDE_CONFIG_LOCK
+        .lock()
+        .map_err(|error| error.to_string())?;
+    let target = match fs::canonicalize(path) {
+        Ok(target) => target,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let bytes = fs::read(&target).map_err(|error| error.to_string())?;
+    let mut config = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("Claude Code 配置解析失败：{error}"))?;
+    if remove_claude(&mut config)? {
+        write_json_atomic(&target, &bytes, &config)?;
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -105,6 +157,11 @@ pub(crate) fn get_claude_mcp_status() -> Result<McpInstallStatus, String> {
 pub(crate) fn install_claude_mcp() -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
     install_at(&config_path()?, &executable)
+}
+
+#[tauri::command(async)]
+pub(crate) fn uninstall_claude_mcp() -> Result<(), String> {
+    uninstall_at(&config_path()?)
 }
 
 fn parse_codex_config(content: &str) -> Result<DocumentMut, String> {
@@ -133,7 +190,9 @@ fn codex_status(config: &DocumentMut, executable: &Path) -> Result<McpInstallSta
         args.len() == 1 && args.get(0).and_then(toml_edit::Value::as_str) == Some(SERVER_ARG)
     });
     let has_http_fields = CODEX_HTTP_FIELDS.iter().any(|key| server.contains_key(key));
-    Ok(if has_command && has_args && !has_http_fields {
+    let is_disabled = server.get("enabled").and_then(Item::as_bool) == Some(false)
+        || server.get("disabled").and_then(Item::as_bool) == Some(true);
+    Ok(if has_command && has_args && !has_http_fields && !is_disabled {
         McpInstallStatus::Installed
     } else {
         McpInstallStatus::Outdated
@@ -144,6 +203,10 @@ fn set_codex_stdio(server: &mut dyn TableLike, command: &str) {
     // 切换为本地 STDIO，同时保留该服务的工具审批、超时等设置。
     for field in CODEX_HTTP_FIELDS {
         server.remove(field);
+    }
+    server.remove("disabled");
+    if server.get("enabled").and_then(Item::as_bool) == Some(false) {
+        server.remove("enabled");
     }
     let mut args = Array::new();
     args.push(SERVER_ARG);
@@ -169,6 +232,16 @@ fn merge_codex(config: &mut DocumentMut, executable: &Path) -> Result<(), String
     Ok(())
 }
 
+fn remove_codex(config: &mut DocumentMut) -> Result<bool, String> {
+    let Some(servers) = config.get_mut(CODEX_SERVERS_TABLE) else {
+        return Ok(false);
+    };
+    let servers = servers
+        .as_table_like_mut()
+        .ok_or(CODEX_SERVERS_TABLE_ERROR)?;
+    Ok(servers.remove(SERVER_NAME).is_some())
+}
+
 #[tauri::command(async)]
 pub(crate) fn get_codex_mcp_status() -> Result<McpInstallStatus, String> {
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
@@ -183,6 +256,16 @@ pub(crate) fn install_codex_mcp() -> Result<(), String> {
     let mut config = parse_codex_config(&original)?;
     if codex_status(&config, &executable)? != McpInstallStatus::Installed {
         merge_codex(&mut config, &executable)?;
+        save_codex_config(config.to_string(), original)?;
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub(crate) fn uninstall_codex_mcp() -> Result<(), String> {
+    let original = get_codex_config()?;
+    let mut config = parse_codex_config(&original)?;
+    if remove_codex(&mut config)? {
         save_codex_config(config.to_string(), original)?;
     }
     Ok(())

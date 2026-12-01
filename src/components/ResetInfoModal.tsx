@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Account, ResetCredit, ResetCreditsInfo } from '../types/account';
+import { getDisplayedEmail } from '../utils/accountEmail';
 import Button from './ui/button';
 import Input from './ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -7,6 +8,7 @@ import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
 
 interface ResetInfoModalProps {
   account: Account;
+  isEmailMaskingEnabled: boolean;
   onClose: () => void;
   getResetCredits: (id: string, force?: boolean) => Promise<ResetCreditsInfo>;
   setAccountAccessToken: (id: string, accessToken: string) => Promise<void>;
@@ -40,6 +42,7 @@ const STATUS_TONE: Record<string, string> = {
 
 export default function ResetInfoModal({
   account,
+  isEmailMaskingEnabled,
   onClose,
   getResetCredits,
   setAccountAccessToken,
@@ -56,6 +59,14 @@ export default function ResetInfoModal({
   const [consumingId, setConsumingId] = useState<string | null>(null);
   const [consumeError, setConsumeError] = useState<string | null>(null);
   const [consumeSuccess, setConsumeSuccess] = useState(false);
+  const successTimerRef = useRef<number | null>(null);
+  const isBusy = isSavingAt || consumingId !== null;
+
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current !== null) window.clearTimeout(successTimerRef.current);
+    };
+  }, []);
 
   const loadResetCredits = async (force = false) => {
     setIsLoading(true);
@@ -112,11 +123,13 @@ export default function ResetInfoModal({
       setInfo(nextInfo);
       setConsumeSuccess(true);
       setConfirmCredit(null);
-      window.setTimeout(() => setConsumeSuccess(false), 4000);
+      if (successTimerRef.current !== null) window.clearTimeout(successTimerRef.current);
+      successTimerRef.current = window.setTimeout(() => setConsumeSuccess(false), 4000);
     } catch (err: any) {
       const message = err?.toString() || '使用重置卡失败';
       if (message.includes('请重新输入 Access Token')) {
         setConsumeError(null);
+        setConfirmCredit(null);
         setAtReason('expired');
         setNeedsAt(true);
       } else {
@@ -128,11 +141,13 @@ export default function ResetInfoModal({
   };
 
   return (
-    <Dialog open={true} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="flex max-h-[82vh] max-w-lg flex-col gap-0 overflow-hidden p-0">
+    <Dialog open={true} onOpenChange={(open) => { if (!open && !isBusy) onClose(); }}>
+      <DialogContent className="flex max-h-[82vh] max-w-lg flex-col gap-0 overflow-hidden p-0" showCloseButton={!isBusy}>
         <DialogHeader className="shrink-0 border-b border-[var(--hairline-divider)] px-6 py-4 pr-14">
           <DialogTitle>重置卡</DialogTitle>
-          <DialogDescription className="truncate">{account.name}</DialogDescription>
+          <DialogDescription className="truncate">
+            {getDisplayedEmail(account.name, isEmailMaskingEnabled)}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -319,12 +334,12 @@ export default function ResetInfoModal({
                   variant="outline"
                   size="sm"
                   onClick={() => void loadResetCredits(true)}
-                  disabled={isLoading}
+                  disabled={isLoading || isBusy}
                 >
                   重新获取
                 </Button>
               )}
-              <Button type="button" variant="default" size="sm" onClick={onClose}>
+              <Button type="button" variant="default" size="sm" onClick={onClose} disabled={isBusy}>
                 关闭
               </Button>
             </>

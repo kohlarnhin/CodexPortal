@@ -1,7 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { useLogs } from '../hooks/useLogs';
-import { LOG_DISPLAY_LIMIT, type LogLevel } from '../types/log';
+import { LOG_DISPLAY_LIMIT, type LogEntry, type LogLevel } from '../types/log';
 import ToggleSwitch from './ToggleSwitch';
 import SegmentedControl from './SegmentedControl';
 import Button from './ui/button';
@@ -10,6 +10,16 @@ import { FolderOpen } from 'lucide-react';
 
 const TIME_FORMAT = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+});
+
+const FULL_TIME_FORMAT = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
 });
 
 const LEVEL_META: Record<LogLevel, { label: string; textClass: string }> = {
@@ -24,6 +34,33 @@ function formatTime(timestamp: string) {
   const date = new Date(timestamp);
   return Number.isNaN(date.getTime()) ? timestamp : TIME_FORMAT.format(date);
 }
+
+function formatFullTime(timestamp: string) {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? timestamp : FULL_TIME_FORMAT.format(date);
+}
+
+const LogRow = memo(function LogRow({ entry }: { entry: LogEntry }) {
+  const meta = LEVEL_META[entry.level];
+  return (
+    <li className="flex items-baseline gap-2.5 rounded-[6px] px-1.5 py-0.5 hover:bg-white/[0.04]">
+      <time
+        dateTime={entry.timestamp}
+        title={formatFullTime(entry.timestamp)}
+        className="shrink-0 text-[11px] text-[#8e8e93] tabular-nums"
+      >
+        {formatTime(entry.timestamp)}
+      </time>
+      <span className="shrink-0 text-[11px] text-[#a1a1a6] max-w-[110px] truncate" title={entry.source}>
+        [{entry.source}]
+      </span>
+      <span className={`min-w-0 flex-1 whitespace-pre-wrap break-words ${meta.textClass}`}>
+        {entry.level !== 'info' && <span className="mr-1.5 text-[11px]">{meta.label.trim()}</span>}
+        {entry.message}
+      </span>
+    </li>
+  );
+});
 
 export default function LogsPage() {
   const { entries, filePath, fileError, isLoading, isLive, error, reconnect } = useLogs();
@@ -135,10 +172,11 @@ export default function LogsPage() {
 
           <div
             ref={scrollRef}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2.5 font-mono text-[12px] leading-[22px] select-text"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain [contain:layout_style] px-4 py-2.5 font-mono text-[12px] leading-[22px] select-text"
             onScroll={(event) => {
+              if (!isFollowing) return;
               const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-              if (isFollowing && scrollHeight - scrollTop - clientHeight > 40) setIsFollowing(false);
+              if (scrollHeight - scrollTop - clientHeight > 40) setIsFollowing(false);
             }}
             role="log"
             aria-label="应用实时日志"
@@ -157,30 +195,9 @@ export default function LogsPage() {
               </p>
             ) : (
               <ol className="space-y-0.5">
-                {filteredEntries.map(entry => {
-                  const meta = LEVEL_META[entry.level];
-                  return (
-                    <li
-                      key={entry.sequence}
-                      className="flex items-baseline gap-2.5 rounded-[6px] px-1.5 py-0.5 hover:bg-white/[0.04]"
-                    >
-                      <time
-                        dateTime={entry.timestamp}
-                        title={new Date(entry.timestamp).toLocaleString('zh-CN')}
-                        className="shrink-0 text-[11px] text-[#8e8e93] tabular-nums"
-                      >
-                        {formatTime(entry.timestamp)}
-                      </time>
-                      <span className="shrink-0 text-[11px] text-[#a1a1a6] max-w-[110px] truncate" title={entry.source}>
-                        [{entry.source}]
-                      </span>
-                      <span className={`min-w-0 flex-1 whitespace-pre-wrap break-words ${meta.textClass}`}>
-                        {entry.level !== 'info' && <span className="mr-1.5 text-[11px]">{meta.label.trim()}</span>}
-                        {entry.message}
-                      </span>
-                    </li>
-                  );
-                })}
+                {filteredEntries.map(entry => (
+                  <LogRow key={entry.sequence} entry={entry} />
+                ))}
               </ol>
             )}
           </div>

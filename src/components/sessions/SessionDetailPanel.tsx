@@ -342,6 +342,7 @@ const SessionDetailPanel: React.FC<SessionDetailPanelProps> = ({
                 key={message.id}
                 entry={message}
                 showRawRecord={showAll}
+                virtualize={visibleMessages.length > 40}
                 matchSource={matchSource}
                 keyword={keyword}
                 matches={matches}

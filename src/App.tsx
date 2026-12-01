@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import {
   ChartNoAxesColumnIncreasing,
@@ -8,6 +8,7 @@ import {
   MessageSquare,
   Plug,
   Settings2,
+  ShieldCheck,
   SlidersHorizontal,
   Terminal,
   Users,
@@ -25,12 +26,14 @@ import SkillManager from './components/SkillManager';
 import CodexInfo from './components/CodexInfo';
 import LogsPage from './components/LogsPage';
 import About from './components/About';
+import PermissionsPage from './components/PermissionsPage';
 import UpdateModal from './components/UpdateModal';
 import Logo from './components/Logo';
 import SidebarAccountStatus from './components/SidebarAccountStatus';
 import { Toaster } from './components/ui/toast';
 import { ActionTooltip, TooltipProvider } from './components/ui/tooltip';
 import { cn } from './lib/utils';
+import { useActivationModel } from './hooks/useActivationModel';
 import { useUpdater } from './hooks/useUpdater';
 import { useEmailMasking } from './hooks/useEmailMasking';
 import { useAccountUsageScheduler } from './hooks/useAccountUsageScheduler';
@@ -38,6 +41,7 @@ import { useAutostart } from './hooks/useAutostart';
 import { useSystemTray } from './hooks/useSystemTray';
 import { useCodexRateLimitListener } from './hooks/useCodexRateLimitListener';
 import { useAppearance } from './hooks/useAppearance';
+import { usePermissions } from './hooks/usePermissions';
 
 type TabId =
   | 'dashboard'
@@ -50,6 +54,7 @@ type TabId =
   | 'codex-info'
   | 'logs'
   | 'app-settings'
+  | 'permissions'
   | 'about';
 
 interface NavItem {
@@ -82,15 +87,28 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { id: 'logs', label: '日志', icon: FileText },
       { id: 'app-settings', label: '设置', icon: SlidersHorizontal },
+      { id: 'permissions', label: '系统权限', icon: ShieldCheck },
       { id: 'about', label: '关于', icon: Info },
     ],
   },
 ];
 
+const MemoAccountList = memo(AccountList);
+const MemoSettings = memo(Settings);
+const MemoSessionsPage = memo(SessionsPage);
+const MemoTokenUsagePage = memo(TokenUsagePage);
+const MemoMCPManager = memo(MCPManager);
+const MemoSkillManager = memo(SkillManager);
+const MemoCodexInfo = memo(CodexInfo);
+const MemoLogsPage = memo(LogsPage);
+const MemoSidebarAccountStatus = memo(SidebarAccountStatus);
+
 function App() {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [detailContainer, setDetailContainer] = useState<HTMLDivElement | null>(null);
   const { appearance, setAppearance } = useAppearance();
+  const permissions = usePermissions(activeTab === 'permissions');
+  const activationModel = useActivationModel();
   const updater = useUpdater();
   const { isEmailMaskingEnabled, toggleEmailMasking } = useEmailMasking();
   const usageScheduler = useAccountUsageScheduler(isEmailMaskingEnabled);
@@ -99,6 +117,9 @@ function App() {
   const codexEvents = useCodexRateLimitListener();
   const [appVersion, setAppVersion] = useState<string | null>(null);
   const availableUpdate = updater.update?.version ?? null;
+  const openDashboard = useCallback(() => setActiveTab('dashboard'), []);
+  const openAccounts = useCallback(() => setActiveTab('accounts'), []);
+  const openLogs = useCallback(() => setActiveTab('logs'), []);
 
   useEffect(() => {
     getVersion().then(setAppVersion).catch(error => console.warn('Failed to read app version:', error));
@@ -117,36 +138,38 @@ function App() {
         return (
           <ActiveAccount
             isEmailMaskingEnabled={isEmailMaskingEnabled}
-            onNavigateToAccounts={() => setActiveTab('accounts')}
+            onNavigateToAccounts={openAccounts}
             usageRevision={usageScheduler.usageRevision}
             liveUsage={codexEvents.liveUsage}
             onRefreshUsage={codexEvents.refreshUsage}
             sessionMonitor={codexEvents.monitor}
             onRefreshSessions={codexEvents.refreshSessions}
-            onViewLogs={() => setActiveTab('logs')}
+            onViewLogs={openLogs}
           />
         );
       case 'accounts':
         return (
-          <AccountList
+          <MemoAccountList
             isEmailMaskingEnabled={isEmailMaskingEnabled}
             usageRevision={usageScheduler.usageRevision}
             onRefreshUsage={usageScheduler.refreshAccountUsage}
             isUsageRefreshing={usageScheduler.isUsageRefreshing}
+            activationModel={activationModel.model}
+            isActivationModelSaving={activationModel.isSaving}
           />
         );
       case 'settings':
-        return <Settings />;
+        return <MemoSettings />;
       case 'sessions':
-        return <SessionsPage detailContainer={detailContainer} />;
+        return <MemoSessionsPage detailContainer={detailContainer} />;
       case 'token-usage':
-        return <TokenUsagePage />;
+        return <MemoTokenUsagePage />;
       case 'mcp':
-        return <MCPManager />;
+        return <MemoMCPManager />;
       case 'skills':
-        return <SkillManager />;
+        return <MemoSkillManager />;
       case 'codex-info':
-        return <CodexInfo />;
+        return <MemoCodexInfo />;
       case 'app-settings':
         return (
           <AppSettings
@@ -159,10 +182,13 @@ function App() {
             isAutoLaunchReadOnly={autostart.isReadOnly}
             onToggleAutoLaunch={autostart.toggleAutostart}
             systemTray={systemTray}
+            activationModel={activationModel}
           />
         );
       case 'logs':
-        return <LogsPage />;
+        return <MemoLogsPage />;
+      case 'permissions':
+        return <PermissionsPage permissions={permissions} />;
       case 'about':
         return <About updater={updater} />;
     }
@@ -252,12 +278,12 @@ function App() {
 
           {/* 底部当前账号速览 */}
           <div className="shrink-0 px-4 pb-3.5 pt-2">
-            <SidebarAccountStatus
+            <MemoSidebarAccountStatus
               isEmailMaskingEnabled={isEmailMaskingEnabled}
               usageRevision={usageScheduler.usageRevision}
               liveUsage={codexEvents.liveUsage}
-              onOpenDashboard={() => setActiveTab('dashboard')}
-              onOpenAccounts={() => setActiveTab('accounts')}
+              onOpenDashboard={openDashboard}
+              onOpenAccounts={openAccounts}
             />
           </div>
         </aside>

@@ -13,7 +13,7 @@ interface AboutProps {
 }
 
 export default function About({ updater }: AboutProps) {
-  const [appVersion, setAppVersion] = useState<string>('0.5.1');
+  const [appVersion, setAppVersion] = useState<string>('0.5.2');
   const [appName, setAppName] = useState<string>('Codex Portal');
   const [tauriVersion, setTauriVersion] = useState<string>('2.11.5');
 
@@ -41,14 +41,15 @@ export default function About({ updater }: AboutProps) {
   const hasPendingUpdate =
     updater.pendingVersion !== null && isVersionNewer(updater.pendingVersion, appVersion);
 
+  const errorLabel = updater.errorSource === 'install' ? '安装失败' : '检查失败';
   const updateStatus = updater.status === 'checking'
     ? '正在检查…'
-    : hasPendingUpdate
-      ? `有新版本 v${updater.pendingVersion}`
-      : updater.status === 'up-to-date'
-        ? '已是最新版本'
-        : updater.status === 'error'
-          ? '检查失败'
+    : updater.status === 'error'
+      ? (hasPendingUpdate ? `有新版本 v${updater.pendingVersion}（${errorLabel}）` : errorLabel)
+      : hasPendingUpdate
+        ? `有新版本 v${updater.pendingVersion}`
+        : updater.status === 'up-to-date'
+          ? '已是最新版本'
           : '自动检查已启用';
 
   const updateTone = updater.status === 'error'
@@ -87,7 +88,7 @@ export default function About({ updater }: AboutProps) {
             <div className="bento-list-row">
               <div className="min-w-0">
                 <div className="text-body text-foreground">软件更新</div>
-                <div className="mt-0.5 inline-flex items-center gap-1.5 text-label">
+                <div className="mt-0.5 inline-flex items-center gap-1.5 text-label" title={updater.status === 'error' ? updater.error ?? undefined : undefined}>
                   <span className="bento-status-dot" data-tone={updateTone} aria-hidden="true" />
                   <span className={updater.status === 'error' ? 'font-medium text-destructive' : 'text-muted-foreground'}>
                     {updateStatus}

@@ -39,6 +39,8 @@ interface AccountListProps {
   usageRevision: number;
   onRefreshUsage: (accountId: string) => Promise<AccountUsage>;
   isUsageRefreshing: (accountId: string) => boolean;
+  activationModel: string | null;
+  isActivationModelSaving: boolean;
 }
 
 const AccountList: React.FC<AccountListProps> = ({
@@ -46,11 +48,14 @@ const AccountList: React.FC<AccountListProps> = ({
   usageRevision,
   onRefreshUsage,
   isUsageRefreshing,
+  activationModel,
+  isActivationModelSaving,
 }) => {
   const { accounts, activeAccountId, isLoading, addAccount, updateAccount, deleteAccount, setAccountEnabled, updateAccountNotes, reauthOauthAccount, importFromAuthJson, validatePersonalToken, exchangeRefreshToken, saveRtAccount, saveApiKeyAccount, startOauthLogin, checkOauthCallback, completeOauthLogin, setAccountAccessToken, getResetCredits, consumeResetCredit, refresh } = useAccounts();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [activationAccountId, setActivationAccountId] = useState<string | null>(null);
   const [resetAccount, setResetAccount] = useState<Account | null>(null);
   const [planFilter, setPlanFilter] = useState<string | null>(null);
@@ -377,17 +382,20 @@ const AccountList: React.FC<AccountListProps> = ({
         isOpen={!!deleteConfirmId}
         title="确认删除账号？"
         message="删除后该配置将无法恢复，确定要继续吗？"
+        confirmDisabled={isDeleting}
         onConfirm={async () => {
-          if (deleteConfirmId) {
-            try {
-              await deleteAccount(deleteConfirmId);
-            } catch (err: any) {
-              toast.error(errorMessage(err), { title: '删除账号失败' });
-            }
+          if (!deleteConfirmId || isDeleting) return;
+          setIsDeleting(true);
+          try {
+            await deleteAccount(deleteConfirmId);
             setDeleteConfirmId(null);
+          } catch (err: any) {
+            toast.error(errorMessage(err), { title: '删除账号失败' });
+          } finally {
+            setIsDeleting(false);
           }
         }}
-        onCancel={() => setDeleteConfirmId(null)}
+        onCancel={() => { if (!isDeleting) setDeleteConfirmId(null); }}
       />
 
       {activationAccount && (
@@ -397,12 +405,15 @@ const AccountList: React.FC<AccountListProps> = ({
           onClose={() => setActivationAccountId(null)}
           isUsageRefreshing={isUsageRefreshing(activationAccount.id)}
           isEmailMaskingEnabled={isEmailMaskingEnabled}
+          activationModel={activationModel}
+          isActivationModelSaving={isActivationModelSaving}
         />
       )}
 
       {resetAccount && (
         <ResetInfoModal
           account={resetAccount}
+          isEmailMaskingEnabled={isEmailMaskingEnabled}
           onClose={() => setResetAccount(null)}
           getResetCredits={getResetCredits}
           setAccountAccessToken={setAccountAccessToken}

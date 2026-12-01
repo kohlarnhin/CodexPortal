@@ -1,4 +1,19 @@
 import React from 'react';
+import { openUrl } from '@tauri-apps/plugin-opener';
+import { errorMessage, toast } from './ui/toast';
+
+/** 只放行安全的外部协议，阻止 javascript: 等不可信链接在 WebView 中执行。 */
+function toSafeHref(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:') {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 type InlineNode =
   | { type: 'text'; text: string }
@@ -97,18 +112,28 @@ function renderInline(nodes: InlineNode[]): React.ReactNode {
             {node.text}
           </code>
         );
-      case 'link':
+      case 'link': {
+        const safeHref = toSafeHref(node.url);
+        if (!safeHref) {
+          return <span key={index}>{renderInline(node.children)}</span>;
+        }
         return (
           <a
             key={index}
-            href={node.url}
-            target="_blank"
+            href={safeHref}
             rel="noopener noreferrer"
+            onClick={(event) => {
+              event.preventDefault();
+              void openUrl(safeHref).catch((err) => {
+                toast.error(errorMessage(err), { title: '无法打开链接' });
+              });
+            }}
             className="text-foreground underline decoration-muted-foreground underline-offset-3 hover:decoration-foreground"
           >
             {renderInline(node.children)}
           </a>
         );
+      }
     }
   });
 }

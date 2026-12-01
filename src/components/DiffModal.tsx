@@ -20,12 +20,13 @@ interface DiffModalProps {
   onClose: () => void;
   onConfirm: () => void;
   diffs: DiffItem[];
+  confirmDisabled?: boolean;
 }
 
-export default function DiffModal({ isOpen, onClose, onConfirm, diffs }: DiffModalProps) {
+export default function DiffModal({ isOpen, onClose, onConfirm, diffs, confirmDisabled = false }: DiffModalProps) {
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-lg gap-4 p-6">
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !confirmDisabled) onClose(); }}>
+      <DialogContent className="max-w-lg gap-4 p-6" showCloseButton={!confirmDisabled}>
         <DialogHeader>
           <DialogTitle>确认修改配置</DialogTitle>
           <DialogDescription>
@@ -51,11 +52,11 @@ export default function DiffModal({ isOpen, onClose, onConfirm, diffs }: DiffMod
         </div>
 
         <DialogFooter className="gap-2 border-t border-[var(--hairline-divider)] pt-3">
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" size="sm" onClick={onClose} disabled={confirmDisabled}>
             取消
           </Button>
-          <Button variant="default" size="sm" onClick={onConfirm}>
-            确认保存
+          <Button variant="default" size="sm" onClick={onConfirm} disabled={confirmDisabled}>
+            {confirmDisabled ? '保存中…' : '确认保存'}
           </Button>
         </DialogFooter>
       </DialogContent>

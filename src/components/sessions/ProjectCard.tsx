@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { SessionProject } from '../../types/session';
 import { formatRelativeTime } from '../../utils/time';
 import { formatTokens } from '../../utils/format';
@@ -9,14 +9,14 @@ interface ProjectCardProps {
   onOpen: (project: SessionProject) => void;
 }
 
-const ProjectCard: React.FC<ProjectCardProps> = ({ project, onOpen }) => {
+const ProjectCard: React.FC<ProjectCardProps> = memo(({ project, onOpen }) => {
   return (
     <button
       type="button"
       data-no-press
       onClick={() => onOpen(project)}
       title={project.path}
-      className="bento-card group flex min-h-[128px] min-w-0 cursor-pointer flex-col overflow-hidden text-left outline-none transition-colors hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-ring/25"
+      className="bento-card group flex min-h-[128px] min-w-0 cursor-pointer flex-col overflow-hidden [contain:layout_style] text-left outline-none transition-colors hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-ring/25"
     >
       <div className="flex w-full min-w-0 items-start gap-3.5 px-5 pt-5 pb-4">
         <div className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-[var(--button-fill)] text-muted-foreground">
@@ -51,6 +51,6 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onOpen }) => {
       </div>
     </button>
   );
-};
+});
 
 export default ProjectCard;

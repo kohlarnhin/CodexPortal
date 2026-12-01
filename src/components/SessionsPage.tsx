@@ -50,24 +50,33 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
     );
   }, [sessions.projects, search]);
 
-  const openProject = (project: SessionProject) => {
+  const totalSessions = useMemo(
+    () => sessions.projects.reduce((total, project) => total + project.sessionCount, 0),
+    [sessions.projects],
+  );
+
+  const openProject = useCallback((project: SessionProject) => {
     sessions.activeProjectPathRef.current = project.path;
     setView({ type: 'project', project });
     void sessions.loadProjectSessions(project.path);
-  };
+  }, [sessions.activeProjectPathRef, sessions.loadProjectSessions]);
 
-  const goBack = () => {
+  const goBack = useCallback(() => {
     sessions.activeProjectPathRef.current = null;
     setView({ type: 'projects' });
-  };
+  }, [sessions.activeProjectPathRef]);
 
-  const handleRevealInFinder = async (session: SessionRecord) => {
+  const handleRevealInFinder = useCallback(async (session: SessionRecord) => {
     try {
       await revealItemInDir(session.filePath);
     } catch (err) {
       toast.error(errorMessage(err), { title: '无法在 Finder 中打开' });
     }
-  };
+  }, []);
+
+  const handleSyncNow = useCallback(() => {
+    void sessions.manualSync();
+  }, [sessions.manualSync]);
 
   const isSyncing = sessions.isSyncing || sessions.syncProgress !== null;
   const syncPercent = sessions.syncProgress
@@ -187,13 +196,13 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
             includeSubagents={includeSubagents}
             projects={filteredProjects}
             totalProjects={sessions.projects.length}
-            totalSessions={sessions.projects.reduce((total, project) => total + project.sessionCount, 0)}
+            totalSessions={totalSessions}
             search={search}
             onSearchChange={setSearch}
             isLoading={sessions.isLoading}
             isSyncing={isSyncing}
             onOpenProject={openProject}
-            onSyncNow={() => void sessions.manualSync()}
+            onSyncNow={handleSyncNow}
           />
         ) : (
           <ProjectSessionsView
@@ -333,6 +342,8 @@ interface ProjectSessionsViewProps {
   onRevealInFinder: (session: SessionRecord) => void;
 }
 
+const PROJECT_SESSIONS_PAGE_SIZE = 50;
+
 const ProjectSessionsView: React.FC<ProjectSessionsViewProps> = ({
   includeSubagents,
   project,
@@ -343,11 +354,21 @@ const ProjectSessionsView: React.FC<ProjectSessionsViewProps> = ({
   onRevealInFinder,
 }) => {
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
   const keyword = search.trim().toLowerCase();
   const sessionLabel = includeSubagents ? '会话' : '主会话';
   const filteredSessions = useMemo(
     () => (keyword ? sessions.filter(session => session.id.toLowerCase().includes(keyword)) : sessions),
     [sessions, keyword],
+  );
+  const totalPages = Math.max(1, Math.ceil(filteredSessions.length / PROJECT_SESSIONS_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pagedSessions = useMemo(
+    () => filteredSessions.slice(
+      safePage * PROJECT_SESSIONS_PAGE_SIZE,
+      (safePage + 1) * PROJECT_SESSIONS_PAGE_SIZE,
+    ),
+    [filteredSessions, safePage],
   );
 
   return (
@@ -385,7 +406,15 @@ const ProjectSessionsView: React.FC<ProjectSessionsViewProps> = ({
             <span title={formatDateTime(project.lastSessionAt)}>· 最近活跃 {formatRelativeTime(project.lastSessionAt)}</span>
           )}
           <div className="ml-auto flex w-full @min-[520px]/page:w-60">
-            <SearchInput value={search} onChange={setSearch} label="搜索项目内会话 ID" placeholder="搜索会话 ID…" />
+            <SearchInput
+              value={search}
+              onChange={value => {
+                setSearch(value);
+                setPage(0);
+              }}
+              label="搜索项目内会话 ID"
+              placeholder="搜索会话 ID…"
+            />
           </div>
         </div>
       </div>
@@ -406,17 +435,45 @@ const ProjectSessionsView: React.FC<ProjectSessionsViewProps> = ({
           )}
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredSessions.map(session => (
-            <SessionRow
-              key={session.id}
-              session={session}
-              search={keyword}
-              onOpenDetail={onOpenDetail}
-              onRevealInFinder={onRevealInFinder}
-            />
-          ))}
-        </div>
+        <>
+          <div className="space-y-3">
+            {pagedSessions.map(session => (
+              <SessionRow
+                key={session.id}
+                session={session}
+                search={keyword}
+                onOpenDetail={onOpenDetail}
+                onRevealInFinder={onRevealInFinder}
+              />
+            ))}
+          </div>
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 py-4 text-label text-muted-foreground">
+              <span className="tabular-nums">
+                第 {safePage * PROJECT_SESSIONS_PAGE_SIZE + 1}–{safePage * PROJECT_SESSIONS_PAGE_SIZE + pagedSessions.length} 条，共 {filteredSessions.length} 条
+              </span>
+              <div className="flex items-center gap-2.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={safePage === 0}
+                  onClick={() => setPage(current => Math.max(0, Math.min(current, totalPages - 1) - 1))}
+                >
+                  上一页
+                </Button>
+                <span className="text-caption tabular-nums">{safePage + 1} / {totalPages}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={safePage + 1 >= totalPages}
+                  onClick={() => setPage(current => Math.min(totalPages - 1, Math.min(current, totalPages - 1) + 1))}
+                >
+                  下一页
+                </Button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

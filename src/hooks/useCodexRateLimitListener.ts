@@ -335,7 +335,7 @@ export function useCodexRateLimitListener() {
           subscriptionEnded = true;
           contextConnectionPending = false;
           setMonitor(previous => ({ ...previous, connectionStatus: 'unavailable', activeCount: null, sessions: [], isRefreshing: false }));
-          setLiveUsage(previous => ({ ...previous, isRefreshing: false }));
+          setLiveUsage(previous => ({ ...previous, isRefreshing: false, error: null }));
           if (initialized) report({ kind: 'disconnected' }); else fail('connectionFailed');
           scheduleReconnect();
         };

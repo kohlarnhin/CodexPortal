@@ -177,7 +177,7 @@ pub(crate) fn fetch_account_usage(
     })
 }
 
-fn primary_activation_deadline(usage: &AccountUsage) -> Option<DateTime<Utc>> {
+pub(crate) fn primary_activation_deadline(usage: &AccountUsage) -> Option<DateTime<Utc>> {
     usage
         .primary
         .as_ref()
@@ -518,18 +518,18 @@ impl Drop for AccountRefreshGuard<'_> {
     }
 }
 
-pub(crate) fn begin_account_refresh<'a>(
+pub(crate) fn try_begin_account_refresh<'a>(
     state: &'a AppState,
     id: &str,
     app: Option<tauri::AppHandle>,
-) -> Result<AccountRefreshGuard<'a>, String> {
+) -> Result<Option<AccountRefreshGuard<'a>>, String> {
     if !state
         .refreshing
         .lock()
         .map_err(|e| e.to_string())?
         .insert(id.to_string())
     {
-        return Err("该账号正在刷新，请稍候。".to_string());
+        return Ok(None);
     }
     if let Some(app) = &app {
         let _ = app.emit(
@@ -546,7 +546,16 @@ pub(crate) fn begin_account_refresh<'a>(
     };
     let db = state.db.lock().map_err(|e| e.to_string())?;
     sync_active_oauth_account(&db)?;
-    Ok(guard)
+    Ok(Some(guard))
+}
+
+pub(crate) fn begin_account_refresh<'a>(
+    state: &'a AppState,
+    id: &str,
+    app: Option<tauri::AppHandle>,
+) -> Result<AccountRefreshGuard<'a>, String> {
+    try_begin_account_refresh(state, id, app)?
+        .ok_or_else(|| "该账号正在刷新，请稍候。".to_string())
 }
 
 /// Codex 也会续期；回读同一账号的新凭证后再使用数据库中的 rt。
@@ -617,6 +626,8 @@ pub(crate) fn sync_active_oauth_account(db: &Connection) -> Result<(), String> {
             email: meta.email,
             chatgpt_plan_type: meta.chatgpt_plan_type,
             chatgpt_account_id: Some(identity.0),
+            chatgpt_account_id_is_fallback: false,
+            chatgpt_account_is_fedramp: meta.chatgpt_account_is_fedramp_claim,
             id_token: tokens["id_token"].as_str().map(str::to_string),
             access_token: access_token.to_string(),
             refresh_token: refresh_token.to_string(),
@@ -644,10 +655,17 @@ pub(crate) fn persist_rotated_access_token(
             )),
         )
         .map_err(|_| "账号认证已变更，请重新操作。".to_string())?;
+    let explicit_account_id = (!info.chatgpt_account_id_is_fallback)
+        .then(|| info.chatgpt_account_id.clone())
+        .flatten();
+    let resolved_account_id = explicit_account_id
+        .clone()
+        .or(account_id)
+        .or_else(|| info.chatgpt_account_id.clone());
     let is_oauth = extract_personal_access_token(&content).is_none();
     let auth_json_content = if is_oauth {
         let mut info = info.clone();
-        info.chatgpt_account_id = info.chatgpt_account_id.or(account_id);
+        info.chatgpt_account_id = resolved_account_id.clone();
         update_oauth_auth_json(&content, &info)
     } else {
         content
@@ -656,17 +674,21 @@ pub(crate) fn persist_rotated_access_token(
     let changed = db
         .execute(
             "UPDATE accounts SET access_token = ?1, refresh_token = ?2, at_expires_at = ?3,
-             chatgpt_account_id = COALESCE(?4, chatgpt_account_id), reset_credits_json = NULL,
+             chatgpt_account_id = COALESCE(?4, chatgpt_account_id, ?9),
+             chatgpt_account_is_fedramp = COALESCE(?8, chatgpt_account_is_fedramp),
+             reset_credits_json = NULL,
              auth_json_content = ?7
          WHERE id = ?5 AND refresh_token = ?6",
             params![
                 info.access_token,
                 info.refresh_token,
                 new_expiry,
-                info.chatgpt_account_id,
+                explicit_account_id,
                 id,
                 expected_rt,
-                auth_json_content
+                auth_json_content,
+                info.chatgpt_account_is_fedramp.map(|v| v as i32),
+                info.chatgpt_account_id
             ],
         )
         .map_err(|e| e.to_string())?;
@@ -794,8 +816,11 @@ async fn fetch_and_persist_usage_observation(
                 persist_rotated_access_token(&db, &id, &expected_rt, &info, true)?;
             }
             bearer = Some(info.access_token);
-            account_id = info.chatgpt_account_id;
-            fedramp = false;
+            let explicit_account_id = (!info.chatgpt_account_id_is_fallback)
+                .then(|| info.chatgpt_account_id.clone())
+                .flatten();
+            account_id = explicit_account_id.or(account_id).or(info.chatgpt_account_id);
+            fedramp = info.chatgpt_account_is_fedramp.unwrap_or(fedramp);
         }
     }
 
@@ -899,28 +924,24 @@ pub(crate) fn update_account_usage_from_session(
     {
         return Ok(false);
     }
-    // 历史会话不能覆盖账号卡片上更新的额度缓存。
-    let usage_updated_at: Option<String> = tx
+    // 历史会话不能覆盖账号卡片上更新的额度缓存；账号已被删除时跳过。
+    let Some((usage_updated_at, existing, existing_next_refresh_at)):
+        Option<(Option<String>, Option<String>, Option<String>)> = tx
         .query_row(
-            "SELECT usage_updated_at FROM accounts WHERE id = ?1",
+            "SELECT usage_updated_at, usage_json, next_refresh_at FROM accounts WHERE id = ?1",
             params![account_id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
-        .ok()
-        .flatten();
+        .optional()
+        .map_err(|error| error.to_string())?
+    else {
+        return Ok(false);
+    };
     if let Some(last) = usage_updated_at {
         if !last.is_empty() && timestamp_is_not_after(&rl.timestamp, &last) {
             return Ok(false);
         }
     }
-
-    let (existing, existing_next_refresh_at): (Option<String>, Option<String>) = tx
-        .query_row(
-            "SELECT usage_json, next_refresh_at FROM accounts WHERE id = ?1",
-            params![account_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .map_err(|error| error.to_string())?;
     let previous = parse_cached_usage(existing);
     let mut usage = previous.clone()
         .unwrap_or_else(|| AccountUsage {

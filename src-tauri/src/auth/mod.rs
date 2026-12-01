@@ -157,7 +157,13 @@ pub(crate) fn update_oauth_auth_json(content: &str, info: &RtTokenInfo) -> Strin
     auth["tokens"]["access_token"] = serde_json::json!(info.access_token);
     auth["tokens"]["refresh_token"] = serde_json::json!(info.refresh_token);
     if let Some(account_id) = &info.chatgpt_account_id {
-        auth["tokens"]["account_id"] = serde_json::json!(account_id);
+        let has_existing_account_id = auth["tokens"]
+            .get("account_id")
+            .and_then(Value::as_str)
+            .is_some_and(|existing| !existing.trim().is_empty());
+        if !info.chatgpt_account_id_is_fallback || !has_existing_account_id {
+            auth["tokens"]["account_id"] = serde_json::json!(account_id);
+        }
     }
     auth["last_refresh"] = serde_json::json!(chrono::Utc::now().to_rfc3339());
     auth.to_string()
@@ -202,6 +208,10 @@ pub(crate) struct RtTokenInfo {
     pub(crate) chatgpt_plan_type: Option<String>,
     #[serde(rename = "chatgptAccountId")]
     pub(crate) chatgpt_account_id: Option<String>,
+    #[serde(skip)]
+    pub(crate) chatgpt_account_id_is_fallback: bool,
+    #[serde(rename = "chatgptAccountIsFedramp")]
+    pub(crate) chatgpt_account_is_fedramp: Option<bool>,
     #[serde(rename = "idToken")]
     pub(crate) id_token: Option<String>,
     #[serde(rename = "accessToken")]
@@ -286,20 +296,19 @@ pub(crate) fn decode_access_token(at: &str) -> Option<(TokenMetadata, i64)> {
         .map(str::trim)
         .filter(|u| !u.is_empty())
         .map(str::to_string);
-    let account_id = auth
+    let explicit_account_id = auth
         .and_then(|a| a.get("chatgpt_account_id"))
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|a| !a.is_empty())
+        .map(str::to_string);
+    // 部分 token 无 chatgpt_account_id，回退用 user_id / poid；标记为回退值，续期时不覆盖已存工作区 ID。
+    let fallback_account_id = auth
+        .and_then(|a| a.get("user_id"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
         .map(str::to_string)
-        // 部分 token 无 chatgpt_account_id，回退用 user_id / poid。
-        .or_else(|| {
-            auth.and_then(|a| a.get("user_id"))
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|a| !a.is_empty())
-                .map(str::to_string)
-        })
         .or_else(|| {
             auth.and_then(|a| a.get("poid"))
                 .and_then(|v| v.as_str())
@@ -307,10 +316,12 @@ pub(crate) fn decode_access_token(at: &str) -> Option<(TokenMetadata, i64)> {
                 .filter(|a| !a.is_empty())
                 .map(str::to_string)
         });
-    let is_fedramp = auth
+    let account_id_is_fallback = explicit_account_id.is_none() && fallback_account_id.is_some();
+    let account_id = explicit_account_id.or(fallback_account_id);
+    let is_fedramp_claim = auth
         .and_then(|a| a.get("chatgpt_account_is_fedramp"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+        .and_then(|v| v.as_bool());
+    let is_fedramp = is_fedramp_claim.unwrap_or(false);
     let exp = value.get("exp").and_then(|v| v.as_i64())?;
 
     // 账号名优先邮箱，缺失时用 user_id。
@@ -324,7 +335,9 @@ pub(crate) fn decode_access_token(at: &str) -> Option<(TokenMetadata, i64)> {
             email,
             chatgpt_plan_type: plan,
             chatgpt_account_id: account_id,
+            chatgpt_account_id_is_fallback: account_id_is_fallback,
             chatgpt_account_is_fedramp: is_fedramp,
+            chatgpt_account_is_fedramp_claim: is_fedramp_claim,
         },
         exp,
     ))
@@ -387,6 +400,8 @@ pub(crate) fn exchange_rt_for_at(rt: &str) -> Result<RtTokenInfo, String> {
         email: meta.email,
         chatgpt_plan_type: meta.chatgpt_plan_type,
         chatgpt_account_id: meta.chatgpt_account_id,
+        chatgpt_account_id_is_fallback: meta.chatgpt_account_id_is_fallback,
+        chatgpt_account_is_fedramp: meta.chatgpt_account_is_fedramp_claim,
         id_token: response.id_token,
         access_token: response.access_token,
         refresh_token: response.refresh_token,
@@ -399,7 +414,9 @@ pub(crate) struct TokenMetadata {
     pub(crate) email: String,
     pub(crate) chatgpt_plan_type: Option<String>,
     pub(crate) chatgpt_account_id: Option<String>,
+    pub(crate) chatgpt_account_id_is_fallback: bool,
     pub(crate) chatgpt_account_is_fedramp: bool,
+    pub(crate) chatgpt_account_is_fedramp_claim: Option<bool>,
 }
 
 pub(crate) fn resolve_token_metadata(token: &str) -> Result<TokenMetadata, String> {
@@ -425,7 +442,9 @@ pub(crate) fn resolve_token_metadata(token: &str) -> Result<TokenMetadata, Strin
         } else {
             Some(account_id)
         },
+        chatgpt_account_id_is_fallback: false,
         chatgpt_account_is_fedramp: metadata.chatgpt_account_is_fedramp,
+        chatgpt_account_is_fedramp_claim: Some(metadata.chatgpt_account_is_fedramp),
     })
 }
 
@@ -454,7 +473,12 @@ pub(crate) fn backfill_plan_from_usage(info: &mut RtTokenInfo) {
     }
     let at = info.access_token.clone();
     let account_id = info.chatgpt_account_id.clone();
-    if let Ok(usage) = fetch_account_usage(&at, account_id.as_deref(), false, false) {
+    if let Ok(usage) = fetch_account_usage(
+        &at,
+        account_id.as_deref(),
+        info.chatgpt_account_is_fedramp.unwrap_or(false),
+        false,
+    ) {
         if let Some(plan) = usage.plan_type {
             info.chatgpt_plan_type = Some(plan);
         }
@@ -473,13 +497,6 @@ pub(crate) async fn exchange_refresh_token(input: String) -> Result<RtTokenInfo,
     })
     .await
     .map_err(|e| format!("兑换任务失败：{e}"))?
-}
-
-/// PAT 编辑完成后同步本地认证；OAuth 凭证由切换和续期流程写入。
-pub(crate) fn apply_auth_json_if_pat(content: &str) {
-    if extract_personal_access_token(content).is_some() {
-        let _ = apply_auth_json(content);
-    }
 }
 
 pub(crate) fn apply_auth_json(content: &str) -> Result<(), String> {

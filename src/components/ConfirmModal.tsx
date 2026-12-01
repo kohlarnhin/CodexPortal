@@ -24,7 +24,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
   confirmLabel = '确认删除', confirmDisabled = false,
 }) => {
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onCancel(); }}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !confirmDisabled) onCancel(); }}>
       <DialogContent className="max-w-sm gap-4 p-6" showCloseButton={false}>
         <DialogHeader className="pr-0">
           <DialogTitle>{title}</DialogTitle>
@@ -33,7 +33,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 pt-2">
-          <Button variant="outline" size="sm" onClick={onCancel}>
+          <Button variant="outline" size="sm" onClick={onCancel} disabled={confirmDisabled}>
             取消
           </Button>
           <Button variant="destructive" size="sm" onClick={onConfirm} disabled={confirmDisabled}>
