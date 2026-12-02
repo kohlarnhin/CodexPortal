@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Copy, Monitor, RefreshCw, Server, Terminal } from 'lucide-react';
+import type { CodexSessionMonitor } from '../types/codexEvents';
 import { copyText } from '../utils/clipboard';
 import { codexExecRemoteExample } from '../utils/codexExecRemoteExample';
 import Button from './ui/button';
 import PageHeader from './ui/page-header';
-import { toast } from './ui/toast';
+import { errorMessage, toast } from './ui/toast';
 
 interface CodexVersions {
   cli: string | null;
@@ -16,7 +17,11 @@ interface AppServerStatus {
   running: boolean | null;
   socketPath: string | null;
   version: string | null;
+  socketConfirmed: boolean;
+  reason: string | null;
 }
+
+type ListenerStatus = CodexSessionMonitor['connectionStatus'];
 
 const VERSION_ENTRIES = [
   {
@@ -54,42 +59,61 @@ function CopyButton({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function CodexInfo() {
+export default function CodexInfo({ listenerStatus }: { listenerStatus: ListenerStatus }) {
   const [versionInfo, setVersionInfo] = useState<CodexVersions | null>();
-  const [appServer, setAppServer] = useState<AppServerStatus | null>();
+  const [appServerQuery, setAppServerQuery] = useState<{ listenerStatus: ListenerStatus; status: AppServerStatus }>();
   const [refreshCount, setRefreshCount] = useState(0);
 
   useEffect(() => {
     let active = true;
-
-    function load<T>(command: string, setResult: (result: T | null) => void) {
-      void invoke<T>(command).then(
-        result => {
-          if (active) setResult(result);
-        },
-        error => {
-          if (!active) return;
-          console.error('Failed to invoke ' + command, error);
-          setResult(null);
-        },
-      );
-    }
-
-    load<CodexVersions>('get_codex_versions', setVersionInfo);
-    load<AppServerStatus>('get_codex_app_server_status', setAppServer);
+    void invoke<CodexVersions>('get_codex_versions').then(
+      result => {
+        if (active) setVersionInfo(result);
+      },
+      error => {
+        if (!active) return;
+        console.error('读取 Codex 版本失败', error);
+        setVersionInfo(null);
+      },
+    );
     return () => {
       active = false;
     };
   }, [refreshCount]);
 
+  useEffect(() => {
+    let active = true;
+    setAppServerQuery(undefined);
+
+    const setResult = (status: AppServerStatus) => {
+      if (active) setAppServerQuery({ listenerStatus, status });
+    };
+    // 监听断开后跳过可能尚未清理的握手快照，只用独立探测结果。
+    void invoke<AppServerStatus>('get_codex_app_server_status', {
+      fresh: listenerStatus === 'unavailable',
+    }).then(setResult, error => {
+      setResult({
+        running: null,
+        socketPath: null,
+        version: null,
+        socketConfirmed: false,
+        reason: errorMessage(error, '读取服务状态失败'),
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [listenerStatus, refreshCount]);
+
+  const appServer = appServerQuery?.listenerStatus === listenerStatus ? appServerQuery.status : undefined;
   const isLoadingVersions = versionInfo === undefined;
   const isLoadingAppServer = appServer === undefined;
   const isLoading = isLoadingVersions || isLoadingAppServer;
   const running = appServer?.running;
-  const statusLabel = running === true ? '运行中' : running === false ? '未运行' : '状态未知';
+  const statusLabel = running === true ? '运行中' : running === false ? '未运行' : '无法连接';
   const socketPath = appServer?.socketPath ?? null;
   const isWindows = navigator.userAgent.includes('Windows');
-  const example = codexExecRemoteExample(socketPath, isWindows);
+  const example = codexExecRemoteExample(appServer, listenerStatus, isWindows);
 
   return (
     <div className="page-layout">
@@ -182,7 +206,7 @@ export default function CodexInfo() {
                     <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
                       <span
                         className="bento-status-dot"
-                        data-tone={running ? 'running' : 'idle'}
+                        data-tone={running === true ? 'running' : running === false ? 'idle' : 'warning'}
                         aria-hidden="true"
                       />
                       {statusLabel}
@@ -192,14 +216,21 @@ export default function CodexInfo() {
               </div>
             </div>
 
-            <div className="bento-list-row">
-              <div className="min-w-0">
-                <div className="text-label text-muted-foreground">Socket 路径</div>
-                <code className="mt-0.5 block font-mono text-label leading-relaxed break-all whitespace-pre-wrap select-text">
-                  {socketPath ?? '—'}
-                </code>
+            <div className="bento-list-row block">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-label text-muted-foreground">
+                    Socket 路径{socketPath && !appServer?.socketConfirmed && '（待监听确认）'}
+                  </div>
+                  <code className="mt-0.5 block font-mono text-label leading-relaxed break-all whitespace-pre-wrap select-text">
+                    {socketPath ?? '—'}
+                  </code>
+                </div>
+                {socketPath && <CopyButton label="路径" value={socketPath} />}
               </div>
-              {socketPath && <CopyButton label="路径" value={socketPath} />}
+              {running === null && appServer?.reason && (
+                <p role="status" className="mt-2 break-words text-label text-muted-foreground">{appServer.reason}</p>
+              )}
             </div>
           </section>
 
@@ -209,7 +240,7 @@ export default function CodexInfo() {
             size="sm"
             onClick={() => {
               setVersionInfo(undefined);
-              setAppServer(undefined);
+              setAppServerQuery(undefined);
               setRefreshCount(count => count + 1);
             }}
             disabled={isLoading}
@@ -235,18 +266,28 @@ export default function CodexInfo() {
                   支持该选项的版本可加 <code className="text-foreground">--remote</code> 连接同一个 daemon，供 Portal 实时监听。
                 </p>
               </div>
-              <div className="mt-3 flex items-center gap-2 rounded-[8px] bg-[var(--button-fill)] py-1.5 pr-1.5 pl-3">
-                <code className="min-w-0 flex-1 font-mono text-label leading-relaxed break-all whitespace-pre-wrap select-text">
-                  {example}
-                </code>
-                <CopyButton label="命令" value={example} />
+              <div className="mt-3">
+                {!example.copyable && (
+                  <p className="mb-1.5 text-caption text-muted-foreground">语法示例（监听尚未确认地址）</p>
+                )}
+                <div className="flex items-center gap-2 rounded-[8px] bg-[var(--button-fill)] py-1.5 pr-1.5 pl-3">
+                  <code className="min-w-0 flex-1 font-mono text-label leading-relaxed break-all whitespace-pre-wrap select-text">
+                    {example.text}
+                  </code>
+                  {example.copyable && <CopyButton label="命令" value={example.text} />}
+                </div>
+                <div className="mt-2 space-y-1.5 text-label leading-relaxed text-muted-foreground">
+                  {isWindows && example.copyable && <p>请在 PowerShell 中运行。</p>}
+                  <p>
+                    codex-cli 0.172.0 的 <code>--remote</code> 仅支持提示词、按线程 UUID 恢复（不支持 <code>--last</code>）
+                    和输出选项（<code>--json</code>、<code>-o</code>、<code>--color</code>）。
+                  </p>
+                  <p>
+                    工作目录、沙箱和模型由服务端配置决定，客户端指定这些参数或传入 <code>-c</code>、<code>-p</code>、<code>-i</code> 会被拒绝。
+                    远程执行每轮的审批策略为 <code>Never</code>。
+                  </p>
+                </div>
               </div>
-              {(isWindows || !socketPath) && (
-                <p className="mt-1.5 text-caption text-muted-foreground">
-                  {isWindows && '请在 PowerShell 中运行。'}
-                  {!socketPath && '示例当前使用默认 socket 地址。'}
-                </p>
-              )}
             </section>
 
             <section className="bento-list-row block py-3.5" aria-labelledby="app-server-tcc-title">
@@ -254,17 +295,17 @@ export default function CodexInfo() {
                 macOS 系统权限（TCC）
               </h3>
               <div className="mt-2 space-y-2 text-label leading-relaxed text-muted-foreground">
-                <p>daemon 内执行的命令，系统权限通常归拉起 daemon 的应用。</p>
                 <p>
-                  Portal 切换账号时会执行 <code className="text-foreground">codex app-server daemon restart</code>。
-                  重启成功后，daemon 一般由 Portal 拉起，系统权限也归 Portal。
+                  macOS 按责任进程（responsible process）判定权限归属，通常归拉起 daemon 的应用。
+                  例如，切换账号后，Portal 会尝试执行 <code className="text-foreground">codex app-server daemon restart</code> 重启 daemon。
+                  权限归属以 macOS 的权限提示或 TCC 日志为准。
                 </p>
                 <p>
                   <code className="text-foreground">codex exec</code> 省略 <code className="text-foreground">--remote</code> 时，
                   权限一般归启动它的应用（终端、Bento、CloudMCP 等）。
                 </p>
                 <p className="font-medium text-foreground">
-                  daemon 重启会中断正在运行的 <code>--remote</code> 任务。
+                  重启会断开现有连接，进行中的任务可能中断。
                 </p>
               </div>
             </section>

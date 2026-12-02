@@ -2,30 +2,55 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { codexExecRemoteExample } from './codexExecRemoteExample.ts';
 
-test('uses the detected socket path in the copyable example', () => {
-  assert.equal(
-    codexExecRemoteExample('/tmp/Codex Portal/control.sock', false),
-    "codex exec --remote 'unix:///tmp/Codex Portal/control.sock' '请回复 OK'",
+const syntax = { text: "codex exec --remote '<地址>' '<提示词>'", copyable: false };
+const confirmedSocket = { socketPath: '/tmp/Codex Portal/control.sock', socketConfirmed: true };
+
+test('使用监听确认的 socket 生成可复制命令', () => {
+  assert.deepEqual(
+    codexExecRemoteExample(confirmedSocket, 'connected', false),
+    { text: "codex exec --remote 'unix:///tmp/Codex Portal/control.sock' '请回复 OK'", copyable: true },
   );
 });
 
-test('uses the Codex default socket address when the path is unavailable', () => {
-  assert.equal(
-    codexExecRemoteExample(null, false),
-    "codex exec --remote 'unix://' '请回复 OK'",
+test('探测失败或结果尚未返回时仅展示语法', () => {
+  assert.deepEqual(codexExecRemoteExample(undefined, 'unavailable', false), syntax);
+  assert.deepEqual(codexExecRemoteExample(undefined, 'connected', false), syntax);
+  assert.deepEqual(codexExecRemoteExample(confirmedSocket, 'unavailable', false), syntax);
+});
+
+test('监听正在连接时不提供可复制命令', () => {
+  assert.deepEqual(codexExecRemoteExample(confirmedSocket, 'connecting', false), syntax);
+});
+
+test('监听接通后仍需确认实际 socket 地址', () => {
+  assert.deepEqual(
+    codexExecRemoteExample({ ...confirmedSocket, socketConfirmed: false }, 'connected', false),
+    syntax,
+  );
+  assert.deepEqual(
+    codexExecRemoteExample({ socketPath: null, socketConfirmed: false }, 'connected', false),
+    syntax,
   );
 });
 
-test('quotes apostrophes in paths pasted into a Unix shell', () => {
+test('为 Unix shell 转义路径中的单引号', () => {
   assert.equal(
-    codexExecRemoteExample("/tmp/O'Neil $project/control.sock", false),
+    codexExecRemoteExample(
+      { socketPath: "/tmp/O'Neil $project/control.sock", socketConfirmed: true },
+      'connected',
+      false,
+    ).text,
     "codex exec --remote 'unix:///tmp/O'\\''Neil $project/control.sock' '请回复 OK'",
   );
 });
 
-test('quotes Windows paths for PowerShell', () => {
+test('为 PowerShell 转义路径中的引号', () => {
   assert.equal(
-    codexExecRemoteExample("C:\\Users\\O'Neil’s\\control.sock", true),
+    codexExecRemoteExample(
+      { socketPath: "C:\\Users\\O'Neil’s\\control.sock", socketConfirmed: true },
+      'connected',
+      true,
+    ).text,
     "codex exec --remote 'unix://C:\\Users\\O''Neil’’s\\control.sock' '请回复 OK'",
   );
 });
