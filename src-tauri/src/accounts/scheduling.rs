@@ -543,8 +543,8 @@ async fn evaluate_accounts(
                 return Ok(());
             }
             // 智能调度在本轮中途被关闭：结束本轮，不再重试候选。
-            Ok(false) if !super::smart_schedule::is_enabled(app) => return Ok(()),
             Ok(false) => continue,
+            Err(error) if error == super::smart_schedule::SCHEDULE_OFF => return Ok(()),
             Err(_) => {
                 mark_failure(app, &id);
                 excluded.insert(id);

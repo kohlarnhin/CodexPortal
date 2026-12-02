@@ -6,6 +6,8 @@ type McpInstallStatus = 'claudeNotFound' | 'notInstalled' | 'installed' | 'outda
 type McpChannel = 'codex' | 'claude';
 type McpAction = 'install' | 'uninstall';
 
+const LOAD_ERROR_PREFIX = '读取 MCP 状态失败：';
+
 export function useMcpInstall(channel: McpChannel, open: boolean) {
   const [status, setStatus] = useState<McpInstallStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -21,7 +23,13 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
   const canUninstall = open && !isLoading && !isBusy
     && (status === 'installed' || status === 'outdated');
 
+  // 所有状态读取共享一个序号：只有最新一次读取（被动刷新或操作后读取）能落到界面。
+  const version = useRef(0);
+  const reloadPending = useRef(false);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+
   useEffect(() => {
+    version.current += 1;
     if (!open) {
       setIsLoading(true);
       setStatus(null);
@@ -33,24 +41,28 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
     setIsLoading(true);
     setStatus(null);
     setError(null);
-    // 只采用最后一次读取的结果，避免先发的旧请求后返回时覆盖新状态。
-    let version = 0;
-    const load = () => {
-      const request = ++version;
-      const current = () => !disposed && request === version;
-      return invoke<McpInstallStatus>(`get_${channel}_mcp_status`).then((value) => {
+    const load = async () => {
+      const request = ++version.current;
+      const current = () => !disposed && request === version.current;
+      try {
+        const value = await invoke<McpInstallStatus>(`get_${channel}_mcp_status`);
         if (!current()) return;
         setStatus(value);
-        setError(null);
-      }).catch((loadError) => {
-        if (current()) setError(String(loadError));
-      }).finally(() => {
+        // 只清除读取错误，保留安装/卸载失败的提示。
+        setError(previous => (previous?.startsWith(LOAD_ERROR_PREFIX) ? null : previous));
+      } catch (loadError) {
+        if (current()) setError(`${LOAD_ERROR_PREFIX}${String(loadError)}`);
+      } finally {
         if (current()) setIsLoading(false);
-      });
+      }
     };
+    loadRef.current = load;
     void load();
-    // 其他界面写入配置（如在 MCP 列表中删除 codex-portal）后重新读取状态。
-    const reload = () => { if (!busy.current) void load(); };
+    // 其他界面写入配置（如在 MCP 列表中删除 codex-portal）后重新读取；操作进行中则结束后补读。
+    const reload = () => {
+      if (busy.current) reloadPending.current = true;
+      else void load();
+    };
     window.addEventListener(CONFIG_WRITTEN_EVENT, reload);
     return () => {
       disposed = true;
@@ -58,49 +70,29 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
     };
   }, [channel, open]);
 
-  const install = async () => {
-    if (!canInstall || busy.current) return;
+  const run = async (action: McpAction) => {
+    if (busy.current || !(action === 'install' ? canInstall : canUninstall)) return;
     busy.current = true;
-    setPendingAction('install');
+    reloadPending.current = false;
+    version.current += 1; // 作废操作前发出的读取。
+    setPendingAction(action);
     setError(null);
     try {
-      await invoke(`install_${channel}_mcp`);
-      notifyConfigWritten();
-      try {
-        setStatus(await invoke<McpInstallStatus>(`get_${channel}_mcp_status`));
-      } catch (statusError) {
-        setStatus(null);
-        setError(`配置已写入，但重新读取状态失败：${String(statusError)}`);
-      }
-    } catch (installError) {
-      setError(String(installError));
+      await invoke(`${action}_${channel}_mcp`);
+    } catch (actionError) {
+      setError(String(actionError));
     } finally {
       busy.current = false;
       setPendingAction(null);
     }
+    // 无论成败都按最新文件重读一次，并通知其他界面。
+    reloadPending.current = false;
+    await loadRef.current();
+    notifyConfigWritten();
   };
 
-  const uninstall = async () => {
-    if (!canUninstall || busy.current) return;
-    busy.current = true;
-    setPendingAction('uninstall');
-    setError(null);
-    try {
-      await invoke(`uninstall_${channel}_mcp`);
-      notifyConfigWritten();
-      try {
-        setStatus(await invoke<McpInstallStatus>(`get_${channel}_mcp_status`));
-      } catch (statusError) {
-        setStatus(null);
-        setError(`卸载已完成，但重新读取状态失败：${String(statusError)}`);
-      }
-    } catch (uninstallError) {
-      setError(String(uninstallError));
-    } finally {
-      busy.current = false;
-      setPendingAction(null);
-    }
-  };
+  const install = () => run('install');
+  const uninstall = () => run('uninstall');
 
   return {
     status,
