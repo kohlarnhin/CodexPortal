@@ -1,4 +1,6 @@
-use super::connection::{connect_app_server, AppServerConnection};
+use super::connection::{
+    connect_app_server, query_app_server_status, AppServerConnection, AppServerStatus,
+};
 use crate::logging;
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
@@ -17,7 +19,64 @@ pub(crate) struct EventListenerState {
     bridge: Mutex<Option<EventBridge>>,
     epoch: Arc<AtomicU64>,
     switching: Arc<AtomicBool>,
-    connection_failure: Arc<Mutex<Option<String>>>,
+    connection: Arc<Mutex<ListenerConnectionStatus>>,
+}
+
+#[derive(Default)]
+struct ListenerConnectionStatus {
+    // (账号 epoch, 连接 ID, 状态)。连接 ID 保证迟到的旧连接只能清理自己的快照。
+    snapshot: Option<(u64, u64, AppServerStatus)>,
+    logged_failure: Option<String>,
+}
+
+impl ListenerConnectionStatus {
+    fn set_snapshot(&mut self, epoch: u64, connection_id: u64, status: AppServerStatus) {
+        self.snapshot = Some((epoch, connection_id, status));
+    }
+
+    fn clear_snapshot_of(&mut self, connection_id: u64) {
+        if self.snapshot.as_ref().is_some_and(|(_, id, _)| *id == connection_id) {
+            self.snapshot = None;
+        }
+    }
+}
+
+static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
+
+impl EventListenerState {
+    fn app_server_status(&self) -> Result<Option<AppServerStatus>, String> {
+        let connection = self.connection.lock().map_err(|_| "事件监听状态不可用")?;
+        let epoch = self.epoch.load(Ordering::Acquire);
+        Ok(connection
+            .snapshot
+            .as_ref()
+            .filter(|(snapshot_epoch, _, _)| {
+                *snapshot_epoch == epoch && !self.switching.load(Ordering::Acquire)
+            })
+            .map(|(_, _, status)| status.clone()))
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn get_codex_app_server_status(
+    state: State<'_, EventListenerState>,
+    fresh: Option<bool>,
+) -> Result<AppServerStatus, String> {
+    // 监听刚断开时快照可能尚未清理，页面要求 fresh 时只信独立探测。
+    let fresh = fresh.unwrap_or(false);
+    if !fresh {
+        if let Some(status) = state.app_server_status()?.filter(|status| status.running == Some(true)) {
+            return Ok(status);
+        }
+    }
+    let probe = tauri::async_runtime::spawn_blocking(query_app_server_status)
+        .await
+        .map_err(|error| format!("服务探测任务失败：{error}"))?;
+    if fresh {
+        return Ok(probe);
+    }
+    // 探测期间监听可能已完成连接，已握手的地址和状态优先。
+    Ok(AppServerStatus::merge_listener(state.app_server_status()?, probe))
 }
 
 struct EventBridge {
@@ -70,7 +129,7 @@ pub(crate) fn get_codex_event_url(
     }
     let epoch = state.epoch.clone();
     let switching = state.switching.clone();
-    let connection_failure = state.connection_failure.clone();
+    let connection_status = state.connection.clone();
 
     thread::spawn(move || {
         while !worker_stop.load(Ordering::Acquire) {
@@ -86,10 +145,10 @@ pub(crate) fn get_codex_event_url(
                     let origins = origins.clone();
                     let epoch = epoch.clone();
                     let switching = switching.clone();
-                    let connection_failure = connection_failure.clone();
+                    let connection_status = connection_status.clone();
                     thread::spawn(move || {
                         let _guard = guard;
-                        let _ = forward_connection(stream, &route, &origins, stopped, epoch, switching, connection_failure);
+                        let _ = forward_connection(stream, &route, &origins, stopped, epoch, switching, connection_status);
                     });
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -203,7 +262,7 @@ fn forward_connection(
     stopped: Arc<AtomicBool>,
     account_epoch: Arc<AtomicU64>,
     switching: Arc<AtomicBool>,
-    connection_failure: Arc<Mutex<Option<String>>>,
+    connection_status: Arc<Mutex<ListenerConnectionStatus>>,
 ) -> Result<(), ()> {
     if switching.load(Ordering::Acquire) { return Err(()); }
     let epoch = account_epoch.load(Ordering::Acquire);
@@ -266,17 +325,24 @@ fn forward_connection(
     let is_current = || !stopped.load(Ordering::Acquire)
         && !switching.load(Ordering::Acquire) && account_epoch.load(Ordering::Acquire) == epoch;
     if !is_current() { return Err(()); }
+    let connection_id = NEXT_CONNECTION_ID.fetch_add(1, Ordering::Relaxed);
+    if let Ok(mut listener) = connection_status.lock() {
+        listener.snapshot = None;
+    }
     let mut proxy_request = forwarded.into_bytes();
     proxy_request.extend_from_slice(&request[header_end..]);
     let connection = match connect_app_server(&proxy_request, &is_current) {
         Ok(connection) => connection,
-        Err(error) => {
+        Err(status) => {
             if is_current() {
-                if let Ok(mut previous) = connection_failure.lock() {
-                    if previous.as_ref() != Some(&error) {
-                        logging::info(SOURCE, format!("实时监听未启用：{error}"));
-                        *previous = Some(error);
+                if let Ok(mut listener) = connection_status.lock() {
+                    if listener.logged_failure != status.reason {
+                        if let Some(reason) = status.reason.as_deref() {
+                            logging::info(SOURCE, format!("实时监听未启用：{reason}"));
+                        }
+                        listener.logged_failure = status.reason.clone();
                     }
+                    listener.set_snapshot(epoch, connection_id, status);
                 }
             }
             return Err(());
@@ -286,14 +352,22 @@ fn forward_connection(
     stream.write_all(&connection.response).map_err(|_| ())?;
     stream.set_read_timeout(Some(Duration::from_millis(250))).map_err(|_| ())?;
     let mut outgoing = stream.try_clone().map_err(|_| ())?;
-    let AppServerConnection { mut input, mut output, guard, source, .. } = connection;
-    if let Ok(mut previous) = connection_failure.lock() { *previous = None; }
+    let AppServerConnection { mut input, mut output, guard, source, status, .. } = connection;
+    if let Ok(mut listener) = connection_status.lock() {
+        listener.logged_failure = None;
+        listener.set_snapshot(epoch, connection_id, status);
+    }
     logging::info(SOURCE, format!("已通过 {source} 接入已有 app-server 控制入口。"));
     let finished = Arc::new(AtomicBool::new(false));
     let outgoing_finished = finished.clone();
+    let worker_status = connection_status.clone();
     let output_worker = thread::spawn(move || {
         let _ = std::io::copy(&mut output, &mut outgoing);
         outgoing_finished.store(true, Ordering::Release);
+        // 先清掉握手快照再断开浏览器连接，避免页面收到断线后立刻查询仍读到「运行中」。
+        if let Ok(mut listener) = worker_status.lock() {
+            listener.clear_snapshot_of(connection_id);
+        }
         let _ = outgoing.shutdown(Shutdown::Both);
     });
     let mut buffer = [0; 8192];
@@ -304,6 +378,9 @@ fn forward_connection(
             Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
             Err(_) => break,
         }
+    }
+    if let Ok(mut listener) = connection_status.lock() {
+        listener.clear_snapshot_of(connection_id);
     }
     let _ = stream.shutdown(Shutdown::Both);
     drop(input);
@@ -527,5 +604,28 @@ pub(crate) fn report_codex_listener_event(report: ListenerReport) {
                 logging::info(SOURCE, format!("{prefix}：{}。", windows.join("；")));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AppServerStatus, ListenerConnectionStatus};
+
+    fn running() -> AppServerStatus {
+        let mut status = AppServerStatus::default();
+        status.running = Some(true);
+        status
+    }
+
+    #[test]
+    fn stale_connection_does_not_clear_newer_snapshot() {
+        let mut status = ListenerConnectionStatus::default();
+        status.set_snapshot(0, 1, running());
+        // 新连接已握手并写入快照，旧连接的收尾清理迟到。
+        status.set_snapshot(0, 2, running());
+        status.clear_snapshot_of(1);
+        assert!(status.snapshot.as_ref().is_some_and(|(_, id, _)| *id == 2));
+        status.clear_snapshot_of(2);
+        assert!(status.snapshot.is_none());
     }
 }

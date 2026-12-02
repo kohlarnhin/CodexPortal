@@ -169,7 +169,7 @@ function App() {
       case 'skills':
         return <MemoSkillManager />;
       case 'codex-info':
-        return <MemoCodexInfo />;
+        return <MemoCodexInfo listenerStatus={codexEvents.monitor.connectionStatus} />;
       case 'app-settings':
         return (
           <AppSettings
