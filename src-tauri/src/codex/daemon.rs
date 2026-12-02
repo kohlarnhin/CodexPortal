@@ -3,10 +3,11 @@ use crate::process::status_with_timeout;
 use std::time::Duration;
 use tauri::Emitter;
 
-// codex 0.172.0 的 restart 先等待同一 CODEX_HOME 的 daemon.lock（最多 375 秒），
-// 取锁后旧 daemon 退出宽限最多 300 秒，再有最多 10 秒强制退出检查和 30 秒新实例就绪等待。
-// 合计 715 秒，按上限留出余量，避免排队中的重启被提前终止。
-const RESTART_TIMEOUT: Duration = Duration::from_secs(720);
+// codex 0.172.0 的 restart 各阶段上限：等待同一 CODEX_HOME 的 daemon.lock 375 秒；
+// 关闭自动更新时先停止运行中的 updater（宽限 60 秒 + 强制退出检查 10 秒）；
+// 旧 daemon 退出宽限 300 秒 + 强制退出检查 10 秒；新实例就绪等待 30 秒。
+// 合计 785 秒，留出余量取 840 秒，避免排队或收尾较慢的重启被提前终止。
+const RESTART_TIMEOUT: Duration = Duration::from_secs(840);
 
 fn restart_app_server_daemon() -> Result<(), String> {
     let command = app_server_restart_command()?;

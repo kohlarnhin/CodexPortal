@@ -63,12 +63,8 @@ pub(crate) async fn get_codex_app_server_status(
     fresh: Option<bool>,
 ) -> Result<AppServerStatus, String> {
     // 监听刚断开时快照可能尚未清理，页面要求 fresh 时只信独立探测。
+    // 已连接时也重新探测，以便发现 daemon 在同一 socket 上自动升级后的版本。
     let fresh = fresh.unwrap_or(false);
-    if !fresh {
-        if let Some(status) = state.app_server_status()?.filter(|status| status.running == Some(true)) {
-            return Ok(status);
-        }
-    }
     let probe = tauri::async_runtime::spawn_blocking(query_app_server_status)
         .await
         .map_err(|error| format!("服务探测任务失败：{error}"))?;

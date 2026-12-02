@@ -54,3 +54,14 @@ test('为 PowerShell 转义路径中的引号', () => {
     "codex exec --remote 'unix://C:\\Users\\O''Neil’’s\\control.sock' '请回复 OK'",
   );
 });
+
+test('PowerShell 低位单引号 ‚ ‛ 同样需要转义', () => {
+  assert.equal(
+    codexExecRemoteExample(
+      { socketPath: 'C:\\Codex\u201AHome\\x\u201By.sock', socketConfirmed: true },
+      'connected',
+      true,
+    ).text,
+    "codex exec --remote 'unix://C:\\Codex\u201A\u201AHome\\x\u201B\u201By.sock' '请回复 OK'",
+  );
+});
