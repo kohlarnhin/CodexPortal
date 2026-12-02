@@ -1,4 +1,5 @@
 import { LoaderCircle, Terminal } from 'lucide-react';
+import { notifyConfigWritten } from '../hooks/useConfig';
 import { useMcpInstall } from '../hooks/useMcpInstall';
 
 function channelStatus(status: ReturnType<typeof useMcpInstall>['status']) {
@@ -76,7 +77,12 @@ export function BuiltinMcpCard() {
         <ChannelRow name="Codex" installation={codex} />
         <ChannelRow name="Claude Code" installation={claude} />
       </div>
-      {errorText && <p role="alert" className="mt-2 whitespace-pre-line break-words text-[12px] text-destructive">{errorText}</p>}
+      {errorText && (
+        <div role="alert" className="mt-2 flex items-start gap-2">
+          <p className="min-w-0 flex-1 whitespace-pre-line break-words text-[12px] text-destructive">{errorText}</p>
+          <button type="button" className="dp-pill h-7 shrink-0 px-2.5 text-[12px]" onClick={notifyConfigWritten}>重新读取</button>
+        </div>
+      )}
       {next ? (
         <button type="button" className="dp-btn mt-4 h-11 w-full" disabled={next.busy} onClick={() => void next.run()}>
           {next.busy ? '安装中…' : `安装到 ${next.name}`}

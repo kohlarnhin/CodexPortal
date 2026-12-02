@@ -55,7 +55,10 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
         setStatus(value);
         setLoadError(null);
       } catch (readError) {
-        if (current()) setLoadError(`${LOAD_ERROR_PREFIX}${String(readError)}`);
+        if (!current()) return;
+        // 状态未知时不再按旧状态开放安装/卸载，等重读成功再恢复。
+        setStatus(null);
+        setLoadError(`${LOAD_ERROR_PREFIX}${String(readError)}`);
       } finally {
         if (current()) setIsLoading(false);
       }

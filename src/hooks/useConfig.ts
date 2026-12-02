@@ -142,10 +142,10 @@ export function useConfig(live = false) {
       setError(null);
     } finally {
       saving.current = false;
-      // 保存期间排队的刷新（成功或失败）都要补读。
-      if (reloadPending.current) void loadConfigRef.current();
+      reloadPending.current = false;
+      // 成功或失败（如写入冲突）都广播，让所有界面按最新文件刷新；错误仍抛给调用方。
+      notifyConfigWritten();
     }
-    notifyConfigWritten();
   };
 
   // 原文编辑按预览时的文件内容校验，直接写入用户文本，保留注释、顺序和格式。
@@ -162,10 +162,10 @@ export function useConfig(live = false) {
       setError(null);
     } finally {
       saving.current = false;
-      // 保存期间排队的刷新（成功或失败）都要补读。
-      if (reloadPending.current) void loadConfigRef.current();
+      reloadPending.current = false;
+      // 成功或失败（如写入冲突）都广播，让所有界面按最新文件刷新；错误仍抛给调用方。
+      notifyConfigWritten();
     }
-    notifyConfigWritten();
   };
 
   return { ...snapshot, isLoading, isRefreshing, error, hasLoadedFile, saveConfig, saveRawConfig, refresh: loadConfig };
