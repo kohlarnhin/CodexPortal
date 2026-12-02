@@ -22,10 +22,19 @@ pub(crate) struct EventListenerState {
     connection: Arc<Mutex<ListenerConnectionStatus>>,
     // 需要写回的状态查询从采样到合并写回串行执行，并发查询不会以乱序结果覆盖版本。
     probe_lock: tauri::async_runtime::Mutex<()>,
-    // 已完成的写回探测次数及最近结果（附账号 epoch）。排队期间已有探测完成时直接复用，
+    // 已完成的写回探测次数及最近一次原始探测。排队期间已有探测完成时复用该探测，
     // 避免页面切换产生的重复查询依次等待各自的探测超时。
     completed_probes: AtomicU64,
-    last_probe_result: Mutex<Option<(u64, AppServerStatus)>>,
+    last_probe: Mutex<Option<CachedProbe>>,
+}
+
+/// 原始探测及其采样上下文。复用时与当前监听快照重新合并，不缓存合并结果。
+#[derive(Clone)]
+struct CachedProbe {
+    epoch: u64,
+    before: Option<u64>,
+    seq: u64,
+    status: AppServerStatus,
 }
 
 #[derive(Default)]
@@ -118,24 +127,27 @@ pub(crate) async fn get_codex_app_server_status(
     }
     let completed_at_request = state.completed_probes.load(Ordering::Acquire);
     let _probe_guard = state.probe_lock.lock().await;
-    // 排队期间已有探测完成：直接复用其结果，不再追加一次探测。
+    // 排队期间已有探测完成：复用其原始探测，按其采样上下文与当前快照重新合并。
+    // 只复用同一账号 epoch 内开始并完成的探测；切换期间或跨 epoch 的结果重新探测。
     if state.completed_probes.load(Ordering::Acquire) != completed_at_request {
-        let epoch = state.current_epoch();
-        let cached = state.last_probe_result.lock().map_err(|_| "事件监听状态不可用")?.clone();
-        if let Some((cached_epoch, status)) = cached {
-            if Some(cached_epoch) == epoch {
-                return Ok(status);
-            }
+        let cached = state.last_probe.lock().map_err(|_| "事件监听状态不可用")?.clone();
+        if let Some(cached) = cached.filter(|cached| Some(cached.epoch) == state.current_epoch()) {
+            return state.merge_probe(cached.before, cached.seq, cached.status);
         }
     }
+    let epoch = state.current_epoch();
     let before = state.snapshot_connection_id()?;
     let probe_seq = NEXT_PROBE_SEQ.fetch_add(1, Ordering::Relaxed);
     let probe = probe().await?;
+    let cache = match epoch {
+        Some(epoch) if state.current_epoch() == Some(epoch) => Some(CachedProbe {
+            epoch, before, seq: probe_seq, status: probe.clone(),
+        }),
+        _ => None,
+    };
     // 探测期间监听可能已完成连接，已握手的地址和状态优先。
     let merged = state.merge_probe(before, probe_seq, probe)?;
-    if let Some(epoch) = state.current_epoch() {
-        *state.last_probe_result.lock().map_err(|_| "事件监听状态不可用")? = Some((epoch, merged.clone()));
-    }
+    *state.last_probe.lock().map_err(|_| "事件监听状态不可用")? = cache;
     state.completed_probes.fetch_add(1, Ordering::AcqRel);
     Ok(merged)
 }
