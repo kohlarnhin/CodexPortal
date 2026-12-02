@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Folder, Repeat2 } from 'lucide-react';
+import { Folder, RefreshCw, Repeat2 } from 'lucide-react';
+import { ActionTooltip } from './ui/tooltip';
 import type { Account, AccountUsageWindow } from '../types/account';
 import type { CodexActiveSession, CodexSessionMonitor } from '../types/codexEvents';
 import type { DailyTokenUsage } from '../types/session';
@@ -239,9 +240,26 @@ export const ActiveProjectsCard: React.FC<{ monitor: CodexSessionMonitor; onRefr
       <div className="dp-card-head">
         <h3>活跃项目</h3>
         {connected ? (
-          <span className="dp-chip" data-tone={total > 0 ? 'success' : undefined}>
-            <span className="bento-status-dot size-1.5" data-tone={total > 0 ? 'success' : undefined} aria-hidden="true" />
-            {total} 个会话
+          <span className="flex items-center gap-1.5">
+            {monitor.discoveryFailed ? (
+              <span className="dp-chip" data-tone="warning" title="会话发现失败，可手动刷新重试">刷新待重试</span>
+            ) : (
+              <span className="dp-chip" data-tone={total > 0 ? 'success' : undefined}>
+                <span className="bento-status-dot size-1.5" data-tone={total > 0 ? 'success' : undefined} aria-hidden="true" />
+                {total} 个会话
+              </span>
+            )}
+            <ActionTooltip label={monitor.isRefreshing ? '正在刷新…' : '刷新活跃项目'}>
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={monitor.isRefreshing}
+                aria-label="刷新活跃项目"
+                className="grid size-7 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--hover)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RefreshCw size={13} strokeWidth={2} className={monitor.isRefreshing ? 'animate-spin motion-reduce:animate-none' : ''} />
+              </button>
+            </ActionTooltip>
           </span>
         ) : (
           <span className="dp-chip">{monitor.connectionStatus === 'connecting' ? '连接中' : '监听不可用'}</span>
@@ -271,16 +289,6 @@ export const ActiveProjectsCard: React.FC<{ monitor: CodexSessionMonitor; onRefr
           <span className="text-[12.5px] text-muted-foreground">
             {connected ? '有会话运行时会显示在这里，空闲 5 分钟后移出' : '启动 Codex app-server 后会自动连接'}
           </span>
-          {connected && (
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={monitor.isRefreshing}
-              className="dp-pill mt-3 h-[30px] px-3 text-[12.5px]"
-            >
-              {monitor.isRefreshing ? '刷新中…' : '刷新'}
-            </button>
-          )}
         </div>
       )}
     </section>

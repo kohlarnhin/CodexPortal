@@ -95,23 +95,6 @@ export default function MCPManager() {
     );
   }
 
-  if (error) {
-    return (
-      <div className="page-layout">
-        <PageHeader title="MCP 配置" />
-        <div className="page-body">
-          <div className="bento-card p-5 text-body text-destructive">
-            <p className="mb-1 font-semibold">加载配置失败</p>
-            <p className="mb-3 text-muted-foreground">{error}</p>
-            <Button variant="outline" size="sm" onClick={() => { void refresh(); }}>
-              重新读取本地配置
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   const handleToggle = (key: string) => {
     if (!config) return;
     const currentServer = servers[key];
@@ -290,7 +273,7 @@ export default function MCPManager() {
                 />
               </label>
             )}
-            <button type="button" className="dp-pill" data-variant="glass" onClick={openAddModal} aria-label="新增 MCP 配置">
+            <button type="button" className="dp-pill" data-variant="glass" onClick={openAddModal} disabled={!config} aria-label="新增 MCP 配置">
               <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
               新增 MCP
             </button>
@@ -301,7 +284,13 @@ export default function MCPManager() {
       <div className="page-scroll">
         <div className="grid grid-cols-1 items-start gap-[18px] @min-[900px]/page:grid-cols-[1.6fr_1fr]">
           <section className="dp-card min-w-0" aria-label="MCP 服务">
-            {serverKeys.length === 0 ? (
+            {error ? (
+              <div role="alert" className="p-[22px] text-[13px]">
+                <p className="mb-1 font-semibold text-destructive">读取 Codex 配置失败</p>
+                <p className="mb-3 break-words text-muted-foreground">{error}</p>
+                <button type="button" className="dp-pill" onClick={() => { void refresh(); }}>重新读取本地配置</button>
+              </div>
+            ) : serverKeys.length === 0 ? (
               <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
                 <div className="dp-ib mb-3.5 size-11 rounded-[12px]"><Globe size={20} /></div>
                 <h3 className="mb-1 text-[14px] font-semibold text-foreground">暂无 MCP 配置</h3>

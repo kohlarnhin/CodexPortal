@@ -21,10 +21,11 @@ const FULL_TIME_FORMAT = new Intl.DateTimeFormat('zh-CN', {
   hour12: false,
 });
 
-const LEVEL_META: Record<LogLevel, { label: string; color: string }> = {
-  info: { label: 'INFO', color: '#10B981' },
-  warn: { label: 'WARN', color: '#F59E0B' },
-  error: { label: 'ERROR', color: '#E11D48' },
+/** 圆点保留彩色；级别文字用对比度足够的色值（深浅色分别定义在 CSS 变量中）。 */
+const LEVEL_META: Record<LogLevel, { label: string; color: string; text: string }> = {
+  info: { label: 'INFO', color: '#10B981', text: 'var(--log-info-text)' },
+  warn: { label: 'WARN', color: '#F59E0B', text: 'var(--log-warn-text)' },
+  error: { label: 'ERROR', color: '#E11D48', text: 'var(--log-error-text)' },
 };
 
 type LogFilter = 'all' | 'problems' | 'error';
@@ -46,7 +47,7 @@ const LogRow = memo(function LogRow({ entry }: { entry: LogEntry }) {
       <time dateTime={entry.timestamp} title={formatFullTime(entry.timestamp)} className="shrink-0 font-mono text-[12.5px] text-[var(--text-3)] tabular-nums">
         {formatTime(entry.timestamp)}
       </time>
-      <span className="flex w-[62px] shrink-0 items-center gap-1.5 text-[11px] font-semibold" style={{ color: meta.color }}>
+      <span className="flex w-[62px] shrink-0 items-center gap-1.5 text-[11px] font-semibold" style={{ color: meta.text }}>
         <i className="size-[7px] shrink-0 rounded-full" style={{ background: meta.color }} aria-hidden="true" />
         {meta.label}
       </span>
@@ -184,8 +185,8 @@ export default function LogsPage() {
               <div className="mt-3.5 grid grid-cols-3 text-center">
                 {([
                   [entries.length - counts.warnings - counts.errors, '信息', 'var(--foreground)'],
-                  [counts.warnings, '警告', '#D97706'],
-                  [counts.errors, '错误', '#E11D48'],
+                  [counts.warnings, '警告', 'var(--log-warn-text)'],
+                  [counts.errors, '错误', 'var(--log-error-text)'],
                 ] as const).map(([value, label, color]) => (
                   <div key={label}>
                     <div className="dp-num text-[26px] font-semibold" style={{ color }}>{value}</div>

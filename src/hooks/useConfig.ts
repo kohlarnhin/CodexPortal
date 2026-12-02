@@ -46,6 +46,13 @@ export function parseConfig(content: string): CodexConfig {
   }
 }
 
+/** 本应用写入 Codex 配置后广播，让其他读取配置的界面（MCP 列表、内置 MCP 卡）同步刷新。 */
+export const CONFIG_WRITTEN_EVENT = 'codex-portal:config-written';
+
+export function notifyConfigWritten() {
+  window.dispatchEvent(new Event(CONFIG_WRITTEN_EVENT));
+}
+
 export function useConfig(live = false) {
   const [snapshot, setSnapshot] = useState<{ config: CodexConfig | null; rawToml: string }>({ config: null, rawToml: '' });
   const [isLoading, setIsLoading] = useState(true);
@@ -99,7 +106,10 @@ export function useConfig(live = false) {
       document.addEventListener('visibilitychange', refreshVisible);
     }
     const timer = live ? window.setInterval(refreshVisible, 1500) : undefined;
+    const reload = () => { void loadConfig(); };
+    window.addEventListener(CONFIG_WRITTEN_EVENT, reload);
     return () => {
+      window.removeEventListener(CONFIG_WRITTEN_EVENT, reload);
       window.clearInterval(timer);
       window.removeEventListener('focus', refreshVisible);
       document.removeEventListener('visibilitychange', refreshVisible);
@@ -124,6 +134,7 @@ export function useConfig(live = false) {
     } finally {
       saving.current = false;
     }
+    notifyConfigWritten();
   };
 
   // 原文编辑按预览时的文件内容校验，直接写入用户文本，保留注释、顺序和格式。
@@ -141,6 +152,7 @@ export function useConfig(live = false) {
     } finally {
       saving.current = false;
     }
+    notifyConfigWritten();
   };
 
   return { ...snapshot, isLoading, isRefreshing, error, hasLoadedFile, saveConfig, saveRawConfig, refresh: loadConfig };

@@ -144,7 +144,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
       {isOpen && (
         <>
           <div className="fixed inset-0 z-[90]" onClick={close} />
-          <div className="bento-popup animate-fade-in absolute left-0 top-full z-[95] mt-1.5 w-[248px] p-3 select-none">
+          <div className="bento-popup animate-fade-in absolute right-0 top-full z-[95] mt-1.5 w-[248px] p-3 select-none">
             <div className="mb-2 flex items-center justify-between px-1">
               <button
                 type="button"

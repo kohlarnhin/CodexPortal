@@ -2,9 +2,17 @@
 
 use crate::state::AppState;
 use rusqlite::{params, Connection, OptionalExtension};
+use std::sync::atomic::{AtomicU8, Ordering};
 use tauri::{Emitter, Manager, State};
 
 const SMART_SCHEDULE_KEY: &str = "smart_schedule_enabled";
+
+/// 开关的内存副本：0 未加载、1 开启、2 关闭。巡检只读这里，不与会话同步争抢数据库锁。
+static CACHED: AtomicU8 = AtomicU8::new(0);
+
+fn cache(enabled: bool) {
+    CACHED.store(if enabled { 1 } else { 2 }, Ordering::SeqCst);
+}
 
 /// 读取开关；未设置时默认开启，保持旧版本行为。
 pub(crate) fn read_enabled(db: &Connection) -> bool {
@@ -20,11 +28,19 @@ pub(crate) fn read_enabled(db: &Connection) -> bool {
     .unwrap_or(true)
 }
 
-/// 供调度路径快速判断；数据库不可用时按开启处理，避免误停调度。
+/// 供调度派发快速判断：优先读内存副本，仅首次加载时访问数据库。
+/// 最终是否切换仍在提交切换的数据库临界区内用 `read_enabled` 复核。
 pub(crate) fn is_enabled(app: &tauri::AppHandle) -> bool {
+    match CACHED.load(Ordering::SeqCst) {
+        1 => return true,
+        2 => return false,
+        _ => {}
+    }
     let state = app.state::<AppState>();
-    let Ok(db) = state.db.lock() else { return true };
-    read_enabled(&db)
+    let Ok(db) = state.db.try_lock() else { return true };
+    let enabled = read_enabled(&db);
+    cache(enabled);
+    enabled
 }
 
 fn write_enabled(db: &Connection, enabled: bool) -> Result<(), String> {
@@ -38,7 +54,9 @@ fn write_enabled(db: &Connection, enabled: bool) -> Result<(), String> {
 
 #[tauri::command]
 pub(crate) async fn get_smart_schedule_enabled(app: tauri::AppHandle) -> Result<bool, String> {
-    crate::db::with_db(app, |db| Ok(read_enabled(db))).await
+    let enabled = crate::db::with_db(app, |db| Ok(read_enabled(db))).await?;
+    cache(enabled);
+    Ok(enabled)
 }
 
 #[tauri::command(async)]
@@ -50,6 +68,7 @@ pub(crate) fn set_smart_schedule_enabled(
     {
         let db = state.db.lock().map_err(|error| error.to_string())?;
         write_enabled(&db, enabled)?;
+        cache(enabled);
     }
     crate::logging::info(
         "smart-schedule",

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { CONFIG_WRITTEN_EVENT, notifyConfigWritten } from './useConfig';
 
 type McpInstallStatus = 'claudeNotFound' | 'notInstalled' | 'installed' | 'outdated';
 type McpChannel = 'codex' | 'claude';
@@ -32,14 +33,21 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
     setIsLoading(true);
     setStatus(null);
     setError(null);
-    void invoke<McpInstallStatus>(`get_${channel}_mcp_status`).then((value) => {
+    const load = () => invoke<McpInstallStatus>(`get_${channel}_mcp_status`).then((value) => {
       if (!disposed) setStatus(value);
     }).catch((loadError) => {
       if (!disposed) setError(String(loadError));
     }).finally(() => {
       if (!disposed) setIsLoading(false);
     });
-    return () => { disposed = true; };
+    void load();
+    // 其他界面写入配置（如在 MCP 列表中删除 codex-portal）后重新读取状态。
+    const reload = () => { if (!busy.current) void load(); };
+    window.addEventListener(CONFIG_WRITTEN_EVENT, reload);
+    return () => {
+      disposed = true;
+      window.removeEventListener(CONFIG_WRITTEN_EVENT, reload);
+    };
   }, [channel, open]);
 
   const install = async () => {
@@ -49,6 +57,7 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
     setError(null);
     try {
       await invoke(`install_${channel}_mcp`);
+      notifyConfigWritten();
       try {
         setStatus(await invoke<McpInstallStatus>(`get_${channel}_mcp_status`));
       } catch (statusError) {
@@ -70,6 +79,7 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
     setError(null);
     try {
       await invoke(`uninstall_${channel}_mcp`);
+      notifyConfigWritten();
       try {
         setStatus(await invoke<McpInstallStatus>(`get_${channel}_mcp_status`));
       } catch (statusError) {

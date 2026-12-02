@@ -122,13 +122,19 @@ export function useSessions(onReset?: () => void, includeSubagents: boolean = fa
       && activeProjectPathRef.current === projectPath
       && includeSubagents === includeSubagentsRef.current;
     try {
-      if (showLoading) setIsLoadingSessions(true);
+      if (showLoading) {
+        setIsLoadingSessions(true);
+        setSessions([]);
+      }
       setError(null);
       const data = await invoke<SessionRecord[]>('list_project_sessions', { projectPath, includeSubagents });
       if (isCurrent()) setSessions(data);
     } catch (err: any) {
       console.error('Failed to load project sessions:', err);
-      if (isCurrent()) setError(err?.toString() || 'Failed to load project sessions');
+      if (isCurrent()) {
+        setSessions([]);
+        setError(err?.toString() || 'Failed to load project sessions');
+      }
     } finally {
       if (request === sessionsRequestRef.current
         && includeSubagents === includeSubagentsRef.current) setIsLoadingSessions(false);

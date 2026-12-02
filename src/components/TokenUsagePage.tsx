@@ -375,9 +375,12 @@ const TokenUsagePage: React.FC = () => {
 
             <section className="dp-card shrink-0 px-[22px] pb-4" aria-label="每日趋势">
               <div className="flex flex-wrap items-center justify-between gap-3 pt-5">
-                <h3 className="text-[15px] font-semibold text-foreground">{trend.granularity === 'day' ? '每日趋势' : `趋势 · ${GRANULARITY_LABEL[trend.granularity]}`}</h3>
+                <h3 className="text-[15px] font-semibold text-foreground">
+                  {trend.granularity === 'day' ? '每日趋势' : `趋势 · ${GRANULARITY_LABEL[trend.granularity]}`}
+                  <span className="ml-2 text-[12px] font-normal text-[var(--text-3)]">按{dimension === 'model' ? '模型' : '项目'}</span>
+                </h3>
                 <div className="flex flex-wrap gap-4 text-[12px] text-muted-foreground">
-                  {modelTrend.series.slice(0, 4).map(item => (
+                  {composition.series.map(item => (
                     <span key={item.key} className="flex items-center gap-1.5">
                       <i className="size-2 rounded-full" style={{ background: item.color }} aria-hidden="true" />
                       {item.label}
@@ -385,7 +388,34 @@ const TokenUsagePage: React.FC = () => {
                   ))}
                 </div>
               </div>
-              <DailyStackedBars buckets={trend.buckets} series={modelTrend.series} values={modelTrend.values} lastIsToday={lastIsToday} />
+              <DailyStackedBars buckets={trend.buckets} series={composition.series} values={composition.values} lastIsToday={lastIsToday} />
+            </section>
+
+            <section className="dp-card shrink-0" aria-label="明细">
+              <div className="dp-card-head pb-1.5">
+                <h3>{dimension === 'model' ? '模型明细' : '项目明细'}</h3>
+                <span className="dp-sub tabular-nums">{countLabel}</span>
+              </div>
+              <ol className="pb-2">
+                {(dimension === 'model'
+                  ? mergedModels.map(item => ({ key: item.model, label: item.model, sessions: item.sessionCount, tokens: item.totalTokens, mono: true, title: item.model }))
+                  : mergedProjects.map(item => ({ key: item.projectPath, label: item.name, sessions: item.sessionCount, tokens: item.totalTokens, mono: false, title: item.projectPath }))
+                ).map((item, index) => {
+                  const share = totals.totalTokens > 0 ? (item.tokens / totals.totalTokens) * 100 : 0;
+                  return (
+                    <li key={item.key} className="flex items-center gap-3 border-t border-[var(--card-line)] px-[22px] py-2.5 first:border-t-0">
+                      <span className="dp-num w-5 shrink-0 text-[12px] text-[var(--text-3)]">{index + 1}</span>
+                      <span className={cn('min-w-0 flex-1 truncate text-[13px] text-foreground', item.mono && 'font-mono text-[12.5px]')} title={item.title}>{item.label}</span>
+                      <span className="hidden w-[160px] shrink-0 @min-[700px]/page:block">
+                        <span className="dp-bar block" data-kind="primary"><i style={{ width: `${Math.max(2, share)}%` }} /></span>
+                      </span>
+                      <span className="w-16 shrink-0 text-right text-[12px] text-muted-foreground tabular-nums">{item.sessions} 会话</span>
+                      <span className="dp-num w-14 shrink-0 text-right text-[12px] text-muted-foreground">{share.toFixed(1)}%</span>
+                      <span className="dp-num w-16 shrink-0 text-right text-[13px] font-semibold text-foreground">{formatTokens(item.tokens)}</span>
+                    </li>
+                  );
+                })}
+              </ol>
             </section>
           </>
         )}
