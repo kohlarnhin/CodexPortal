@@ -26,12 +26,39 @@ pub(crate) struct EventListenerState {
 struct ListenerConnectionStatus {
     // (账号 epoch, 连接 ID, 状态)。连接 ID 保证迟到的旧连接只能清理自己的快照。
     snapshot: Option<(u64, u64, AppServerStatus)>,
+    // 最近一次写入快照版本的探测序号；晚返回的较早探测不能覆盖较新的版本。
+    version_probe_seq: u64,
     logged_failure: Option<String>,
 }
 
 impl ListenerConnectionStatus {
     fn set_snapshot(&mut self, epoch: u64, connection_id: u64, status: AppServerStatus) {
         self.snapshot = Some((epoch, connection_id, status));
+        self.version_probe_seq = 0;
+    }
+
+    /// 在一次加锁内合并探测结果。仅当快照来自已成功握手、且与探测开始前是同一连接时，
+    /// 才把同一 socket 上较新的探测版本写回快照；握手失败的快照不写回任何状态。
+    fn merge_probe(
+        &mut self,
+        epoch: Option<u64>,
+        before: Option<u64>,
+        probe_seq: u64,
+        probe: AppServerStatus,
+    ) -> AppServerStatus {
+        let current = self.snapshot.as_mut().filter(|(snapshot_epoch, _, _)| Some(*snapshot_epoch) == epoch);
+        match current {
+            Some((_, id, status)) if status.running == Some(true) => {
+                if Some(*id) == before
+                    && probe_seq > self.version_probe_seq
+                    && status.adopt_probe_version(&probe)
+                {
+                    self.version_probe_seq = probe_seq;
+                }
+                status.clone()
+            }
+            other => AppServerStatus::merge_listener(other.map(|(_, _, status)| status.clone()), probe),
+        }
     }
 
     fn clear_snapshot_of(&mut self, connection_id: u64) {
@@ -42,49 +69,28 @@ impl ListenerConnectionStatus {
 }
 
 static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_PROBE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 impl EventListenerState {
-    /// 当前账号上下文下的监听快照及其连接 ID。
-    fn app_server_status(&self) -> Result<Option<(u64, AppServerStatus)>, String> {
+    /// 当前账号上下文的 epoch；账号切换中返回 None，快照一律不可用。
+    fn current_epoch(&self) -> Option<u64> {
+        (!self.switching.load(Ordering::Acquire)).then(|| self.epoch.load(Ordering::Acquire))
+    }
+
+    fn snapshot_connection_id(&self) -> Result<Option<u64>, String> {
         let connection = self.connection.lock().map_err(|_| "事件监听状态不可用")?;
-        let epoch = self.epoch.load(Ordering::Acquire);
+        let epoch = self.current_epoch();
         Ok(connection
             .snapshot
             .as_ref()
-            .filter(|(snapshot_epoch, _, _)| {
-                *snapshot_epoch == epoch && !self.switching.load(Ordering::Acquire)
-            })
-            .map(|(_, id, status)| (*id, status.clone())))
+            .filter(|(snapshot_epoch, _, _)| Some(*snapshot_epoch) == epoch)
+            .map(|(_, id, _)| *id))
     }
 
-    /// 把探测确认的状态写回同一连接的快照；连接已更换时不写。
-    fn update_snapshot_of(&self, connection_id: u64, status: AppServerStatus) -> Result<(), String> {
+    fn merge_probe(&self, before: Option<u64>, probe_seq: u64, probe: AppServerStatus) -> Result<AppServerStatus, String> {
         let mut connection = self.connection.lock().map_err(|_| "事件监听状态不可用")?;
-        if let Some((_, id, snapshot)) = connection.snapshot.as_mut() {
-            if *id == connection_id {
-                *snapshot = status;
-            }
-        }
-        Ok(())
-    }
-}
-
-/// 合并监听快照与探测结果。返回合并状态，以及可安全写回快照的连接 ID：
-/// 只有探测前后是同一连接时，探测到的版本才属于该连接；
-/// 探测期间监听已重连时，新连接自己的握手结果优先，不用较早的探测覆盖。
-fn merge_snapshot_with_probe(
-    before: Option<u64>,
-    after: Option<(u64, AppServerStatus)>,
-    probe: AppServerStatus,
-) -> (AppServerStatus, Option<u64>) {
-    match after {
-        Some((id, status)) if Some(id) == before => {
-            let merged = AppServerStatus::merge_listener(Some(status), probe);
-            let write_back = (merged.running == Some(true)).then_some(id);
-            (merged, write_back)
-        }
-        Some((_, status)) if status.running == Some(true) => (status, None),
-        other => (AppServerStatus::merge_listener(other.map(|(_, status)| status), probe), None),
+        let epoch = self.current_epoch();
+        Ok(connection.merge_probe(epoch, before, probe_seq, probe))
     }
 }
 
@@ -96,19 +102,16 @@ pub(crate) async fn get_codex_app_server_status(
     // 监听刚断开时快照可能尚未清理，页面要求 fresh 时只信独立探测。
     // 已连接时也重新探测，以便发现 daemon 在同一 socket 上自动升级后的版本。
     let fresh = fresh.unwrap_or(false);
-    let before = state.app_server_status()?.map(|(id, _)| id);
+    let before = state.snapshot_connection_id()?;
+    let probe_seq = NEXT_PROBE_SEQ.fetch_add(1, Ordering::Relaxed);
     let probe = tauri::async_runtime::spawn_blocking(query_app_server_status)
         .await
         .map_err(|error| format!("服务探测任务失败：{error}"))?;
     if fresh {
         return Ok(probe);
     }
-    let (merged, write_back) = merge_snapshot_with_probe(before, state.app_server_status()?, probe);
-    // 写回后，之后某次探测失败也不会退回旧版本。
-    if let Some(id) = write_back {
-        state.update_snapshot_of(id, merged.clone())?;
-    }
-    Ok(merged)
+    // 探测期间监听可能已完成连接，已握手的地址和状态优先。
+    state.merge_probe(before, probe_seq, probe)
 }
 
 struct EventBridge {
@@ -641,20 +644,24 @@ pub(crate) fn report_codex_listener_event(report: ListenerReport) {
 
 #[cfg(test)]
 mod tests {
-    use super::{merge_snapshot_with_probe, AppServerStatus, ListenerConnectionStatus};
+    use super::{AppServerStatus, ListenerConnectionStatus};
 
-    fn running() -> AppServerStatus {
+    fn running(version: &str) -> AppServerStatus {
+        AppServerStatus::running_for_test("/sock", version)
+    }
+
+    fn not_running() -> AppServerStatus {
         let mut status = AppServerStatus::default();
-        status.running = Some(true);
+        status.running = Some(false);
         status
     }
 
     #[test]
     fn stale_connection_does_not_clear_newer_snapshot() {
         let mut status = ListenerConnectionStatus::default();
-        status.set_snapshot(0, 1, running());
+        status.set_snapshot(0, 1, running("0.172.0"));
         // 新连接已握手并写入快照，旧连接的收尾清理迟到。
-        status.set_snapshot(0, 2, running());
+        status.set_snapshot(0, 2, running("0.172.0"));
         status.clear_snapshot_of(1);
         assert!(status.snapshot.as_ref().is_some_and(|(_, id, _)| *id == 2));
         status.clear_snapshot_of(2);
@@ -662,31 +669,50 @@ mod tests {
     }
 
     #[test]
-    fn probe_version_is_written_back_only_for_same_connection() {
-        let old = AppServerStatus::running_for_test("/sock", "0.171.0");
-        let upgraded = AppServerStatus::running_for_test("/sock", "0.172.0");
-
-        // 同一连接：采用探测到的新版本，并允许写回快照。
-        let (merged, write_back) =
-            merge_snapshot_with_probe(Some(7), Some((7, old.clone())), upgraded.clone());
+    fn upgraded_version_is_kept_after_a_failed_probe() {
+        let mut status = ListenerConnectionStatus::default();
+        status.set_snapshot(0, 7, running("0.171.0"));
+        let merged = status.merge_probe(Some(0), Some(7), 1, running("0.172.0"));
         assert_eq!(merged.version_for_test(), Some("0.172.0"));
-        assert_eq!(write_back, Some(7));
+        let merged = status.merge_probe(Some(0), Some(7), 2, AppServerStatus::default());
+        assert_eq!(merged.version_for_test(), Some("0.172.0"));
+    }
 
-        // 写回后探测失败，仍保持新版本而不回退。
-        let mut snapshot = ListenerConnectionStatus::default();
-        snapshot.set_snapshot(0, 7, merged);
-        let current = snapshot.snapshot.clone().map(|(_, id, status)| (id, status));
-        let (merged, _) = merge_snapshot_with_probe(Some(7), current, AppServerStatus::default());
+    #[test]
+    fn earlier_probe_returning_late_does_not_roll_back_version() {
+        let mut status = ListenerConnectionStatus::default();
+        status.set_snapshot(0, 7, running("0.171.0"));
+        status.merge_probe(Some(0), Some(7), 5, running("0.172.0"));
+        let merged = status.merge_probe(Some(0), Some(7), 4, running("0.171.0"));
         assert_eq!(merged.version_for_test(), Some("0.172.0"));
     }
 
     #[test]
     fn earlier_probe_does_not_override_reconnected_listener() {
-        let reconnected = AppServerStatus::running_for_test("/sock", "0.173.0");
-        let stale_probe = AppServerStatus::running_for_test("/sock", "0.172.0");
-        let (merged, write_back) =
-            merge_snapshot_with_probe(Some(7), Some((8, reconnected)), stale_probe);
+        let mut status = ListenerConnectionStatus::default();
+        status.set_snapshot(0, 8, running("0.173.0"));
+        let merged = status.merge_probe(Some(0), Some(7), 1, running("0.172.0"));
         assert_eq!(merged.version_for_test(), Some("0.173.0"));
-        assert_eq!(write_back, None);
+    }
+
+    #[test]
+    fn failed_handshake_snapshot_is_never_written_as_running() {
+        let mut status = ListenerConnectionStatus::default();
+        let mut failed = AppServerStatus::default();
+        failed.reason = Some("握手失败".into());
+        status.set_snapshot(0, 7, failed);
+        let merged = status.merge_probe(Some(0), Some(7), 1, running("0.172.0"));
+        assert_eq!(merged.running, Some(true));
+        // 第一次探测不会把失败快照改写为运行中，之后探测到停止时不再显示运行中。
+        let merged = status.merge_probe(Some(0), Some(7), 2, not_running());
+        assert_ne!(merged.running, Some(true));
+    }
+
+    #[test]
+    fn snapshot_is_ignored_during_account_switch() {
+        let mut status = ListenerConnectionStatus::default();
+        status.set_snapshot(0, 7, running("0.171.0"));
+        let merged = status.merge_probe(None, None, 1, not_running());
+        assert_eq!(merged.running, Some(false));
     }
 }
