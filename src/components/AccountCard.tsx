@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Account, AccountUsageWindow } from '../types/account';
 import { getDisplayedEmail } from '../utils/accountEmail';
 import PlanBadge from './PlanBadge';
+import AccountAvatar from './AccountAvatar';
 import { getAccountApiKey, isApiKeyAccount, maskApiKey } from '../utils/accountAuth';
 import Button from './ui/button';
 import { ActionTooltip } from './ui/tooltip';
@@ -13,7 +14,6 @@ import {
   formatUsageWindowLabel,
   getRemainingPercent,
   getUsageTone,
-  USAGE_TONE_FILL,
 } from '../utils/accountUsage';
 import { ChartLine, FileText, LoaderCircle, PenLine, Power, PowerOff, RefreshCw, Trash2, Zap } from 'lucide-react';
 
@@ -38,7 +38,6 @@ const CompactUsageMeter = ({
   kind: 'primary' | 'secondary';
 }) => {
   const remainingPercent = getRemainingPercent(window);
-  const progressColor = USAGE_TONE_FILL[getUsageTone(remainingPercent)];
 
   return (
     <div className="min-w-0 rounded-[10px] bg-muted/65 px-3 py-2.5 dark:bg-white/[0.04]">
@@ -50,9 +49,11 @@ const CompactUsageMeter = ({
           {remainingPercent === null ? '未知' : `${Math.round(remainingPercent)}%`}
         </span>
       </div>
-      <div className="h-[4px] overflow-hidden rounded-full bg-[var(--button-fill)]">
+      <div className="h-[5px] overflow-hidden rounded-full bg-[var(--track)]">
         <div
-          className={`h-full rounded-full transition-all duration-500 ${progressColor}`}
+          className="usage-fill h-full rounded-full transition-all duration-500"
+          data-kind={kind}
+          data-tone={getUsageTone(remainingPercent)}
           style={{ width: `${remainingPercent ?? 0}%` }}
         />
       </div>
@@ -116,9 +117,17 @@ const AccountCard: React.FC<AccountCardProps> = ({
       <div className="flex flex-1 flex-col px-[18px] pt-4 pb-3.5">
         <div className="mb-3.5 flex flex-col items-start justify-between gap-2.5 @min-[480px]/card:flex-row @min-[480px]/card:items-center">
           <div className="flex w-full min-w-0 items-center gap-2 @min-[480px]/card:w-auto @min-[480px]/card:flex-1">
-            {isActive && (
-              <span className="bento-status-dot" data-tone="running" title="当前使用中" aria-hidden="true" />
-            )}
+            <span className={cn('relative shrink-0', !account.enabled && 'opacity-50 grayscale')}>
+              <AccountAvatar name={account.name} size={32} />
+              {isActive && (
+                <span
+                  className="bento-status-dot absolute -right-0.5 -bottom-0.5 ring-2 ring-[var(--card)]"
+                  data-tone="running"
+                  title="当前使用中"
+                  aria-hidden="true"
+                />
+              )}
+            </span>
             <h3
               className={cn(
                 'min-w-0 truncate text-[14px] font-semibold tracking-[-0.01em] text-foreground leading-tight select-text',

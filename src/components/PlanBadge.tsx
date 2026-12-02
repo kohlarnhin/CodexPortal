@@ -5,9 +5,9 @@ import type { Account } from '../types/account';
  */
 const PLAN_META: Record<string, { label: string; className: string }> = {
   openai_api_key: { label: 'OpenAI API', className: 'bg-[var(--button-fill)] text-foreground border-transparent' },
-  team: { label: 'Team', className: 'bg-primary text-primary-foreground border-transparent' },
-  business: { label: 'Business', className: 'bg-primary text-primary-foreground border-transparent' },
-  enterprise: { label: 'Enterprise', className: 'bg-primary text-primary-foreground border-transparent' },
+  team: { label: 'Team', className: 'bg-[var(--button-fill)] text-foreground border-[var(--glass-border)] font-semibold' },
+  business: { label: 'Business', className: 'bg-[var(--button-fill)] text-foreground border-[var(--glass-border)] font-semibold' },
+  enterprise: { label: 'Enterprise', className: 'bg-[var(--button-fill)] text-foreground border-[var(--glass-border)] font-semibold' },
   pro: { label: 'Pro', className: 'bg-transparent text-foreground border-[var(--hairline-selection)]' },
   plus: { label: 'Plus', className: 'bg-[var(--button-fill)] text-foreground border-transparent' },
   free: { label: 'Free', className: 'bg-transparent text-muted-foreground border-[var(--hairline-control)]' },

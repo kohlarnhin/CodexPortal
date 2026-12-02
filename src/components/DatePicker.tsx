@@ -195,7 +195,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
                       disabled
                         ? 'cursor-not-allowed text-[var(--label)]/35'
                         : isEdge
-                          ? 'bg-primary font-semibold text-primary-foreground'
+                          ? 'button-glass font-semibold text-foreground'
                           : inRange
                             ? 'bg-[var(--button-fill)] text-foreground'
                             : 'text-foreground hover:bg-[var(--hover)]',
@@ -342,7 +342,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                     className={cn(
                       'h-7 cursor-pointer rounded-full text-label tabular-nums transition-colors select-none',
                       dateStr === value
-                        ? 'bg-primary font-semibold text-primary-foreground'
+                        ? 'button-glass font-semibold text-foreground'
                         : isDisabled(dateStr)
                           ? 'cursor-not-allowed text-[var(--label)]/35'
                           : 'text-foreground hover:bg-[var(--hover)]',

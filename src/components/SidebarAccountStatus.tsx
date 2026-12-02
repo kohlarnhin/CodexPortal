@@ -10,10 +10,9 @@ import {
   getRemainingPercent,
   getUsageTone,
   resolveCurrentUsage,
-  USAGE_TONE_FILL,
 } from '../utils/accountUsage';
-import { cn } from '../lib/utils';
 import PlanBadge from './PlanBadge';
+import AccountAvatar from './AccountAvatar';
 
 interface SidebarAccountStatusProps {
   isEmailMaskingEnabled: boolean;
@@ -40,10 +39,12 @@ const MiniMeter = ({ window, kind }: { window: AccountUsageWindow; kind: 'primar
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={remaining ?? undefined}
-        className="mt-1 h-[3.5px] overflow-hidden rounded-full bg-[var(--button-fill)]"
+        className="mt-1 h-[5px] overflow-hidden rounded-full bg-[var(--track)]"
       >
         <div
-          className={cn('h-full rounded-full transition-all duration-500', USAGE_TONE_FILL[getUsageTone(remaining)])}
+          className="usage-fill h-full rounded-full transition-all duration-500"
+          data-kind={kind}
+          data-tone={getUsageTone(remaining)}
           style={{ width: `${remaining ?? 0}%` }}
         />
       </div>
@@ -92,10 +93,10 @@ const SidebarAccountStatus: React.FC<SidebarAccountStatusProps> = ({
       data-no-press
       onClick={onOpenDashboard}
       aria-label="查看当前账号"
-      className="bento-card w-full cursor-pointer rounded-[13px] px-3.5 py-3 text-left outline-none transition-colors hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-ring/25"
+      className="bento-card w-full cursor-pointer rounded-[16px] px-3.5 py-3 text-left outline-none transition-colors hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-ring/25"
     >
       <div className="flex min-w-0 items-center gap-2">
-        <span className="bento-status-dot" data-tone="running" aria-hidden="true" />
+        <AccountAvatar name={account.name} size={28} />
         <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-foreground">
           {getDisplayedEmail(account.name, isEmailMaskingEnabled)}
         </span>
