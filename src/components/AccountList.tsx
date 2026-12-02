@@ -16,6 +16,7 @@ import { getDisplayedEmail } from '../utils/accountEmail';
 import { AccountSortField, DEFAULT_SORT_DIRECTIONS, readAccountSort, saveAccountSort, sortAccounts } from '../utils/accountSort';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, FileInput, LoaderCircle, Plus, Search, Timer, User } from 'lucide-react';
 import SwitchConfirmModal from './SwitchConfirmModal';
+import { getPlanLabel } from './PlanBadge';
 import { useSmartSchedule } from '../hooks/useSmartSchedule';
 import { errorMessage, toast } from './ui/toast';
 
@@ -45,6 +46,8 @@ const AccountList: React.FC<AccountListProps> = ({
   const [resetAccount, setResetAccount] = useState<Account | null>(null);
   const [category, setCategory] = useState<'all' | 'subscription' | 'api' | 'disabled'>('all');
   const [query, setQuery] = useState('');
+  const [planFilter, setPlanFilter] = useState('all');
+  const [authFilter, setAuthFilter] = useState<Account['authMethod'] | 'all'>('all');
   const [switchTarget, setSwitchTarget] = useState<Account | null>(null);
   const smartSchedule = useSmartSchedule();
   const [sort, setSort] = useState(readAccountSort);
@@ -64,12 +67,24 @@ const AccountList: React.FC<AccountListProps> = ({
       if (category === 'subscription' && isApiKeyAccount(account)) return false;
       if (category === 'api' && !isApiKeyAccount(account)) return false;
       if (category === 'disabled' && account.enabled) return false;
+      if (authFilter !== 'all' && account.authMethod !== authFilter) return false;
+      if (planFilter !== 'all' && (isApiKeyAccount(account) || (account.chatgptPlanType || '').toLowerCase() !== planFilter)) return false;
       if (!keyword) return true;
       const shown = getDisplayedEmail(account.name, isEmailMaskingEnabled).toLowerCase();
       return shown.includes(keyword) || (account.notes || '').toLowerCase().includes(keyword)
         || (!isEmailMaskingEnabled && account.name.toLowerCase().includes(keyword));
     }), sort);
-  }, [accounts, category, query, sort, isEmailMaskingEnabled]);
+  }, [accounts, category, query, sort, isEmailMaskingEnabled, authFilter, planFilter]);
+
+  const planOptions = useMemo(() => {
+    const plans = new Set<string>();
+    for (const account of accounts) {
+      const plan = (account.chatgptPlanType || '').toLowerCase();
+      if (!isApiKeyAccount(account) && plan) plans.add(plan);
+    }
+    if (planFilter !== 'all') plans.add(planFilter);
+    return [{ value: 'all', label: '全部档位' }, ...[...plans].sort().map(plan => ({ value: plan, label: getPlanLabel(plan) ?? plan }))];
+  }, [accounts, planFilter]);
 
   useEffect(() => { saveAccountSort(sort); }, [sort]);
 
@@ -209,7 +224,22 @@ const AccountList: React.FC<AccountListProps> = ({
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {planOptions.length > 2 && (
+              <Select value={planFilter} onChange={setPlanFilter} align="right" className="w-[112px]" options={planOptions} />
+            )}
+            <Select
+              value={authFilter}
+              onChange={value => setAuthFilter(value as typeof authFilter)}
+              align="right"
+              className="w-[112px]"
+              options={[
+                { value: 'all', label: '全部认证' },
+                { value: 'oauth', label: 'OAuth' },
+                { value: 'pat', label: 'PAT' },
+                { value: 'api_key', label: 'API Key' },
+              ]}
+            />
             <Select
               value={sort.field}
               onChange={value => {
@@ -273,7 +303,7 @@ const AccountList: React.FC<AccountListProps> = ({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => { setCategory('all'); setQuery(''); }}
+              onClick={() => { setCategory('all'); setQuery(''); setPlanFilter('all'); setAuthFilter('all'); }}
             >
               查看全部账号
             </Button>

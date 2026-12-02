@@ -197,6 +197,10 @@ fn set_account_enabled_in_db(
     if !enabled && refreshing {
         return Err("该账号正在刷新，请稍候。".to_string());
     }
+    // 手动模式不会自动接替，禁用当前账号会让 Codex 继续使用它。
+    if !enabled && active && !smart_schedule::read_enabled(db) {
+        return Err("智能调度已关闭，请先手动切换到其他账号，再禁用当前账号。".to_string());
+    }
     // 与调度候选条件一致，否则禁用后调度找不到接替账号，已禁用账号会一直留在使用中。
     if !enabled && active && !read_accounts(db)?.accounts.iter().any(|account| {
         account.id != id && scheduling::eligible(account)
@@ -854,6 +858,14 @@ pub(crate) async fn delete_account(
             .optional()
             .map_err(|e| e.to_string())?
             .unwrap_or(false);
+        // 手动模式不替用户挑选接替账号。
+        let has_others = tx
+            .query_row("SELECT COUNT(*) FROM accounts WHERE id != ?1", params![id], |row| row.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?
+            > 0;
+        if is_active && has_others && !smart_schedule::read_enabled(&tx) {
+            return Err("智能调度已关闭，请先手动切换到其他账号，再删除当前账号。".to_string());
+        }
         tx.execute("DELETE FROM accounts WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
 
@@ -967,6 +979,10 @@ async fn switch_active_account_locked(
         sync_active_oauth_account(&db)?;
         // 认证续期期间额度可能已改变；在同一个数据库临界区中重新决策后才提交（手动切换除外）。
         if let Some(trigger) = trigger {
+            // 派发后才关闭智能调度时，在提交前复核并放弃本次自动切换。
+            if !smart_schedule::read_enabled(&db) {
+                return Ok(false);
+            }
             let plan = scheduling::evaluate_candidates_for_trigger(&read_accounts(&db)?, excluded, Utc::now().timestamp(), trigger);
             if plan.decision.target_id() != Some(id) {
                 return Ok(false);

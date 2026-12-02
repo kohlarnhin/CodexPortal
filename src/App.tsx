@@ -266,7 +266,7 @@ function App() {
                 data-no-press
                 onClick={() => setActiveTab('about')}
                 aria-current={activeTab === 'about' ? 'page' : undefined}
-                className="mt-1 flex w-full cursor-pointer items-center justify-between rounded-[8px] px-1.5 pt-2.5 pb-1 text-[11.5px] text-[var(--text-3)] transition-colors hover:text-foreground"
+                className="mt-1 flex w-full cursor-pointer items-center justify-between rounded-[8px] px-1.5 pt-2.5 pb-1 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground"
               >
                 <span className="font-mono">{appVersion ? `v${appVersion}` : '—'}</span>
                 {availableUpdate ? (

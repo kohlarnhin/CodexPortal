@@ -39,7 +39,7 @@ export default function PermissionsPage({ permissions }: { permissions: ReturnTy
             type="button"
             className="dp-pill"
             disabled={permissions.isChecking || permissions.isActing}
-            onClick={() => permissions.recheck('fullDiskAccess')}
+            onClick={() => PERMISSIONS.forEach(({ id }) => permissions.recheck(id))}
           >
             <RefreshCw size={14} strokeWidth={2} className={permissions.isChecking ? 'animate-spin' : ''} aria-hidden="true" />
             重新检测
@@ -72,14 +72,23 @@ export default function PermissionsPage({ permissions }: { permissions: ReturnTy
                       <h3 className="dp-row-title">{name}</h3>
                       <p className="dp-row-desc">{description}</p>
                     </div>
-                    <span className="dp-chip shrink-0" data-tone={needsRestart ? 'warning' : chip.tone}>
-                      {needsRestart ? '需重启' : chip.label}
+                    <span className="dp-chip shrink-0" data-tone={needsRestart && status === 'granted' ? 'warning' : chip.tone}>
+                      {needsRestart && status === 'granted' ? '需重启' : chip.label}
                     </span>
-                    {needsRestart ? (
-                      <button type="button" className="dp-pill h-8 shrink-0 px-3 text-[12.5px]" data-variant="glass" disabled={actionsDisabled} onClick={() => void permissions.restart()}>
-                        重启 Portal 生效
-                      </button>
-                    ) : canRequest ? (
+                    {needsRestart && (
+                      <ActionTooltip label={status === 'granted' ? '重启后授权生效' : '在系统设置中授权后重启即可'}>
+                        <button
+                          type="button"
+                          className="dp-pill h-8 shrink-0 px-3 text-[12.5px]"
+                          data-variant={status === 'granted' ? 'glass' : undefined}
+                          disabled={actionsDisabled}
+                          onClick={() => void permissions.restart()}
+                        >
+                          重启 Portal 生效
+                        </button>
+                      </ActionTooltip>
+                    )}
+                    {needsRestart && status === 'granted' ? null : canRequest ? (
                       <button
                         type="button"
                         className="dp-pill h-8 shrink-0 px-3 text-[12.5px]"

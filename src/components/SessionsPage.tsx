@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
@@ -26,7 +26,9 @@ interface SessionsPageProps {
 const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
   const [selectedPath, setSelectedPath] = useState<string>(ALL);
   const [search, setSearch] = useState('');
+  const [projectFilter, setProjectFilter] = useState('');
   const [page, setPage] = useState(0);
+  const previewRef = useRef<HTMLDivElement>(null);
   const [includeSubagents, setIncludeSubagents] = useState(false);
   const [selectedSession, setSelectedSession] = useState<SessionRecord | null>(null);
   const [detailSession, setDetailSession] = useState<SessionRecord | null>(null);
@@ -45,6 +47,11 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
     () => sessions.projects.reduce((total, project) => total + project.sessionCount, 0),
     [sessions.projects],
   );
+  const visibleProjects = useMemo(() => {
+    const keyword = projectFilter.trim().toLowerCase();
+    if (!keyword) return sessions.projects;
+    return sessions.projects.filter(project => project.name.toLowerCase().includes(keyword) || project.path.toLowerCase().includes(keyword));
+  }, [sessions.projects, projectFilter]);
   const selectedProject = selectedPath === ALL ? null : sessions.projects.find(project => project.path === selectedPath) ?? null;
 
   const selectProject = useCallback((path: string) => {
@@ -91,15 +98,27 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
       : sessions.sessions;
   }, [selectedPath, sessions.sessions, keyword]);
 
-  const listLoading = selectedPath === ALL ? allResult?.key !== allKey : sessions.isLoadingSessions;
-  const listTotal = selectedPath === ALL ? allResult?.data?.total ?? 0 : projectSessions.length;
-  const allSessions = allResult?.data?.sessions;
+  const allCurrent = allResult?.key === allKey ? allResult : null;
+  const listLoading = selectedPath === ALL ? allCurrent === null : sessions.isLoadingSessions;
+  const listTotal = selectedPath === ALL ? allCurrent?.data?.total ?? 0 : projectSessions.length;
+  const allSessions = allCurrent?.data?.sessions;
   const listItems = useMemo(
     () => (selectedPath === ALL ? allSessions ?? [] : projectSessions.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)),
     [selectedPath, allSessions, projectSessions, page],
   );
-  const listError = selectedPath === ALL ? allResult?.error ?? null : null;
+  const listError = selectedPath === ALL ? allCurrent?.error ?? null : sessions.error;
   const totalPages = Math.max(1, Math.ceil(listTotal / PAGE_SIZE));
+
+  // 过滤或同步使总数变少时，把页码收敛到有效范围。
+  useEffect(() => {
+    if (!listLoading && page > totalPages - 1) setPage(totalPages - 1);
+  }, [listLoading, page, totalPages]);
+
+  const openSession = useCallback((session: SessionRecord) => {
+    setSelectedSession(session);
+    // 预览栏因窗口宽度隐藏时，直接打开完整对话。
+    if (!previewRef.current?.offsetParent) setDetailSession(session);
+  }, []);
 
   // 列表变化时保持选中项有效；默认选中第一条。
   useEffect(() => {
@@ -139,7 +158,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
               <input
                 value={search}
                 onChange={event => { setSearch(event.target.value); setPage(0); }}
-                placeholder={selectedPath === ALL ? '搜索会话内容' : '搜索标题或会话 ID'}
+                placeholder={selectedPath === ALL ? '搜索会话 ID' : '搜索标题或会话 ID'}
                 aria-label="搜索会话"
                 className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-[var(--text-3)]"
               />
@@ -187,6 +206,15 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
           {/* 项目 */}
           <nav className="dp-card flex min-h-0 flex-col px-2.5 py-3" aria-label="项目">
             <div className="px-2.5 pt-1.5 pb-2 text-[12px] text-[var(--text-3)]">项目 · {sessions.projects.length}</div>
+            {sessions.projects.length > 6 && (
+              <input
+                value={projectFilter}
+                onChange={event => setProjectFilter(event.target.value)}
+                placeholder="筛选项目名称或路径"
+                aria-label="筛选项目"
+                className="bento-field mx-1 mb-2 h-8 rounded-[12px] px-2.5 text-[12.5px]"
+              />
+            )}
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
               <ProjectItem
                 icon={<Layers size={16} strokeWidth={1.9} />}
@@ -197,7 +225,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
               />
               {sessions.isLoading && sessions.projects.length === 0
                 ? [1, 2, 3].map(i => <div key={i} className="mx-1 my-1 h-9 animate-pulse rounded-[12px] bg-[var(--track)]" />)
-                : sessions.projects.map(project => (
+                : visibleProjects.map(project => (
                   <ProjectItem
                     key={project.path}
                     icon={<Folder size={16} strokeWidth={1.9} />}
@@ -212,7 +240,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
             <div className="mt-2 border-t border-[var(--card-line)] px-2.5 pt-3">
               <div className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground" title="子会话仍会同步并计入总用量，此开关仅控制列表显示范围">
                 <span>包含子会话</span>
-                <ToggleSwitch size="sm" label="包含子会话" checked={includeSubagents} onToggle={() => setIncludeSubagents(value => !value)} />
+                <ToggleSwitch size="sm" label="包含子会话" checked={includeSubagents} onToggle={() => { setIncludeSubagents(value => !value); setPage(0); }} />
               </div>
               <p className="mt-2 truncate text-[11px] text-[var(--text-3)]">
                 {sessions.status?.lastSyncedAt ? `上次同步 ${formatRelativeTime(sessions.status.lastSyncedAt)}` : '尚未同步 · 每 5 分钟自动同步'}
@@ -223,7 +251,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
           {/* 会话列表 */}
           <section className="dp-card flex min-h-0 flex-col" aria-label="会话列表">
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {listLoading && listItems.length === 0 ? (
+              {listLoading ? (
                 <div className="space-y-px">
                   {[1, 2, 3, 4].map(i => <div key={i} className="mx-5 my-4 h-10 animate-pulse rounded-[10px] bg-[var(--track)]" />)}
                 </div>
@@ -246,8 +274,9 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
                       key={session.id}
                       type="button"
                       data-no-press
-                      onClick={() => setSelectedSession(session)}
+                      onClick={() => openSession(session)}
                       onDoubleClick={() => setDetailSession(session)}
+                      title="双击打开完整对话"
                       aria-current={selected ? 'true' : undefined}
                       className={cn(
                         'block w-full cursor-pointer px-5 py-4 text-left transition-colors',
@@ -280,7 +309,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
           </section>
 
           {/* 预览 */}
-          <div className="hidden min-h-0 @min-[1080px]/page:flex">
+          <div ref={previewRef} className="hidden min-h-0 @min-[1080px]/page:flex">
             {selectedSession ? (
               <SessionPreview
                 key={selectedSession.id}

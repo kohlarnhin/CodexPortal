@@ -70,6 +70,9 @@
   --usage-primary-track: #ffedd5;
   --series-other: #d4d4d8;
   --log-error-row: #fff1f2;
+  --log-info-text: #047857;
+  --log-warn-text: #b45309;
+  --log-error-text: #be123c;
   --estimate-fill: #fff7ed;
   --estimate-label: #9a3412;
   --estimate-note: #c2410c;
@@ -160,6 +163,9 @@
   --usage-primary-track: rgba(249, 115, 22, 0.2);
   --series-other: #52525b;
   --log-error-row: rgba(225, 29, 72, 0.08);
+  --log-info-text: #34d399;
+  --log-warn-text: #fcd34d;
+  --log-error-text: #fb7185;
   --estimate-fill: rgba(249, 115, 22, 0.08);
   --estimate-label: #d4d4d8;
   --estimate-note: #a1a1aa;
@@ -987,7 +993,15 @@ pre {
     padding: var(--workspace-inset-top) var(--workspace-inset-inline) 18px;
   }
   .page-scroll { padding-top: 3px; }
-  .page-crumb { font-size: 15px; font-weight: 500; color: var(--text-3); white-space: nowrap; }
+  .page-crumb { font-size: 15px; font-weight: 500; color: var(--muted-foreground); white-space: nowrap; }
+  /* 胶囊内的输入框获得键盘焦点时给出可见焦点环。 */
+  .dp-pill:focus-within:has(input:focus-visible),
+  .dp-pill:focus-visible,
+  .dp-seg button:focus-visible,
+  .dp-btn:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--foreground) 55%, transparent);
+    outline-offset: 2px;
+  }
   .page-crumb b { color: var(--foreground); font-weight: 600; }
   .page-crumb i { margin: 0 8px; color: var(--crumb-sep); font-style: normal; }
 
