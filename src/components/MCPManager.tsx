@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useConfig, MCPServer } from '../hooks/useConfig';
+import { useConfig, MCPServer, notifyConfigWritten } from '../hooks/useConfig';
 import { cn } from '../lib/utils';
 import Button from './ui/button';
 import Input from './ui/input';
@@ -30,7 +30,7 @@ const FIELDS_REJECTED_BY_STDIO = [
 const FIELDS_REJECTED_BY_HTTP = ['command', 'args', 'env', 'env_vars', 'cwd', 'bearer_token'];
 
 export default function MCPManager() {
-  const { config, saveConfig, isLoading, error, refresh } = useConfig();
+  const { config, saveConfig, isLoading, error } = useConfig();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [copyingKey, setCopyingKey] = useState<string | null>(null);
@@ -39,7 +39,13 @@ export default function MCPManager() {
 
   const [showDiffModal, setShowDiffModal] = useState(false);
   const [pendingDiffs, setPendingDiffs] = useState<DiffItem[]>([]);
-  const [pendingConfig, setPendingConfig] = useState<any>(null);
+  const [pendingConfig, setPendingConfigState] = useState<any>(null);
+  // 预览时一并记住合并基线，确认时用同一对快照合并，避免撤销期间写入的其他改动（如内置 MCP 安装）。
+  const [pendingBase, setPendingBase] = useState<any>(null);
+  const setPendingConfig = (next: any) => {
+    setPendingConfigState(next);
+    setPendingBase(next ? config : null);
+  };
   const [isSaving, setIsSaving] = useState(false);
 
   const [formName, setFormName] = useState('');
@@ -238,7 +244,7 @@ export default function MCPManager() {
     if (!pendingConfig || isSaving) return;
     setIsSaving(true);
     try {
-      await saveConfig(pendingConfig);
+      await saveConfig(pendingConfig, pendingBase ?? undefined);
       setShowDiffModal(false);
       setPendingConfig(null);
     } catch (err: any) {
@@ -288,7 +294,7 @@ export default function MCPManager() {
               <div role="alert" className="p-[22px] text-[13px]">
                 <p className="mb-1 font-semibold text-destructive">读取 Codex 配置失败</p>
                 <p className="mb-3 break-words text-muted-foreground">{error}</p>
-                <button type="button" className="dp-pill" onClick={() => { void refresh(); }}>重新读取本地配置</button>
+                <button type="button" className="dp-pill" onClick={notifyConfigWritten}>重新读取本地配置</button>
               </div>
             ) : serverKeys.length === 0 ? (
               <div className="flex flex-col items-center justify-center px-6 py-16 text-center">

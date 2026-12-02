@@ -26,6 +26,8 @@ export function useSessions(onReset?: () => void, includeSubagents: boolean = fa
   const [syncProgress, setSyncProgress] = useState<SyncProgress | null>(null);
   const [status, setStatus] = useState<SessionSyncStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 仅记录当前项目会话查询的失败，与同步/索引错误分开。
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
 
   // 避免事件回调里用到过期的闭包状态（如当前正在查看的项目）。
   const activeProjectPathRef = useRef<string | null>(null);
@@ -126,14 +128,14 @@ export function useSessions(onReset?: () => void, includeSubagents: boolean = fa
         setIsLoadingSessions(true);
         setSessions([]);
       }
-      setError(null);
+      setSessionsError(null);
       const data = await invoke<SessionRecord[]>('list_project_sessions', { projectPath, includeSubagents });
       if (isCurrent()) setSessions(data);
     } catch (err: any) {
       console.error('Failed to load project sessions:', err);
       if (isCurrent()) {
         setSessions([]);
-        setError(err?.toString() || 'Failed to load project sessions');
+        setSessionsError(err?.toString() || '读取项目会话失败');
       }
     } finally {
       if (request === sessionsRequestRef.current
@@ -292,6 +294,7 @@ export function useSessions(onReset?: () => void, includeSubagents: boolean = fa
     syncProgress,
     status,
     error,
+    sessionsError,
     activeProjectPathRef,
     refresh: loadProjects,
     loadStatus,

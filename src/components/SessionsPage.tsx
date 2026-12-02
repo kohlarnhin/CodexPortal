@@ -106,13 +106,14 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
     () => (selectedPath === ALL ? allSessions ?? [] : projectSessions.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)),
     [selectedPath, allSessions, projectSessions, page],
   );
-  const listError = selectedPath === ALL ? allCurrent?.error ?? null : sessions.error;
+  const listError = selectedPath === ALL ? allCurrent?.error ?? null : sessions.sessionsError;
   const totalPages = Math.max(1, Math.ceil(listTotal / PAGE_SIZE));
 
   // 过滤或同步使总数变少时，把页码收敛到有效范围。
   useEffect(() => {
-    if (!listLoading && page > totalPages - 1) setPage(totalPages - 1);
-  }, [listLoading, page, totalPages]);
+    // 查询失败时保留当前页与错误，只按成功结果的总数收敛。
+    if (!listLoading && !listError && page > totalPages - 1) setPage(totalPages - 1);
+  }, [listLoading, listError, page, totalPages]);
 
   const openSession = useCallback((session: SessionRecord) => {
     setSelectedSession(session);
@@ -206,7 +207,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
           {/* 项目 */}
           <nav className="dp-card flex min-h-0 flex-col px-2.5 py-3" aria-label="项目">
             <div className="px-2.5 pt-1.5 pb-2 text-[12px] text-[var(--text-3)]">项目 · {sessions.projects.length}</div>
-            {sessions.projects.length > 6 && (
+            {(sessions.projects.length > 6 || projectFilter !== '') && (
               <input
                 value={projectFilter}
                 onChange={event => setProjectFilter(event.target.value)}

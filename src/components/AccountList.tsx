@@ -225,7 +225,7 @@ const AccountList: React.FC<AccountListProps> = ({
             ))}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {planOptions.length > 2 && (
+            {(planOptions.length > 1 || planFilter !== 'all') && (
               <Select value={planFilter} onChange={setPlanFilter} align="right" className="w-[112px]" options={planOptions} />
             )}
             <Select

@@ -60,11 +60,17 @@ export function useConfig(live = false) {
   const [error, setError] = useState<string | null>(null);
   const [hasLoadedFile, setHasLoadedFile] = useState(false);
   const loading = useRef(false);
+  const reloadPending = useRef(false);
   const saving = useRef(false);
   const revision = useRef(0);
 
   const loadConfig = useCallback(async () => {
-    if (loading.current || saving.current) return;
+    // 读写进行中收到的刷新请求不丢弃，结束后补读一次。
+    if (loading.current || saving.current) {
+      reloadPending.current = true;
+      return;
+    }
+    reloadPending.current = false;
     loading.current = true;
     const request = ++revision.current;
     setIsRefreshing(true);
@@ -92,8 +98,11 @@ export function useConfig(live = false) {
         setIsLoading(false);
         setIsRefreshing(false);
       }
+      if (reloadPending.current) void loadConfigRef.current();
     }
   }, []);
+  const loadConfigRef = useRef(loadConfig);
+  loadConfigRef.current = loadConfig;
 
   useEffect(() => {
     void loadConfig();
@@ -133,6 +142,7 @@ export function useConfig(live = false) {
       setError(null);
     } finally {
       saving.current = false;
+      reloadPending.current = false;
     }
     notifyConfigWritten();
   };
@@ -151,6 +161,7 @@ export function useConfig(live = false) {
       setError(null);
     } finally {
       saving.current = false;
+      reloadPending.current = false;
     }
     notifyConfigWritten();
   };
