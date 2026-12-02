@@ -50,7 +50,8 @@
   --glass-border: rgba(17, 17, 19, 0.07);
   --glass-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(17, 17, 19, 0.035), 0 4px 12px -6px rgba(17, 17, 19, 0.07);
   --track: #f4f4f5;
-  --switch-off: #d9d9de;
+  --switch-off: #e4e4e7;
+  --switch-off-border: #86868c;
   --tip-foreground: #3f3f46;
 
   /* 数据色：5 小时橙、每周靛 */
@@ -120,6 +121,7 @@
   --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 16px -8px rgba(0, 0, 0, 0.6);
   --track: #26262b;
   --switch-off: #3a3a40;
+  --switch-off-border: rgba(255, 255, 255, 0.22);
   --tip-foreground: #e4e4e7;
   --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
   --card-selected-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
@@ -494,13 +496,13 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
   .bento-switch {
     border: 0;
     background: var(--switch-off);
-    box-shadow: inset 0 0 0 1px var(--hairline-control);
+    box-shadow: inset 0 0 0 1px var(--switch-off-border);
     padding: 2px;
   }
 
   .bento-switch > span {
     background: #ffffff;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 0 0 1px var(--switch-off-border), 0 1px 2px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
   }
 
   :root.dark .bento-switch > span {
@@ -516,6 +518,7 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
   .bento-switch[data-state="checked"] > span,
   :root.dark .bento-switch[data-state="checked"] > span {
     background: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
   }
 
   /* 分段控件（Bento 胶囊轨道 + 滑动白胶囊） */

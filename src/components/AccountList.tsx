@@ -14,7 +14,7 @@ import { Account, AccountFormData, AccountUsage, SaveApiKeyAccountParams, SaveRt
 import { isApiKeyAccount } from '../utils/accountAuth';
 import { getDisplayedEmail } from '../utils/accountEmail';
 import { AccountSortField, DEFAULT_SORT_DIRECTIONS, readAccountSort, saveAccountSort, sortAccounts } from '../utils/accountSort';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, FileInput, LoaderCircle, Plus, User } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, FileInput, LoaderCircle, Plus, User } from 'lucide-react';
 import { errorMessage, toast } from './ui/toast';
 
 const PLAN_FILTER_LABELS: Record<string, string> = {
@@ -211,8 +211,10 @@ const AccountList: React.FC<AccountListProps> = ({
             <button
               type="button"
               onClick={() => setPlanFilter(null)}
+              aria-pressed={planFilter === null}
               className={filterChipClass(planFilter === null)}
             >
+              {planFilter === null && <Check size={12} strokeWidth={2.6} aria-hidden="true" className="-ml-0.5" />}
               全部
               <span className="opacity-65 tabular-nums">{eligibleAccounts.length}</span>
             </button>
@@ -225,8 +227,10 @@ const AccountList: React.FC<AccountListProps> = ({
                     key={plan}
                     type="button"
                     onClick={() => setPlanFilter(planFilter === plan ? null : plan)}
+                    aria-pressed={planFilter === plan}
                     className={filterChipClass(planFilter === plan)}
                   >
+                    {planFilter === plan && <Check size={12} strokeWidth={2.6} aria-hidden="true" className="-ml-0.5" />}
                     {label}
                     <span className="opacity-65 tabular-nums">{planCounts[plan]}</span>
                   </button>

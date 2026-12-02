@@ -19,6 +19,9 @@ import {
   getUsageTone,
   resolveCurrentUsage,
   type UsageTone,
+  formatPercentLabel,
+  formatPercentNumber,
+  remainingAriaValue,
 } from '../utils/accountUsage';
 import AccountAvatar from './AccountAvatar';
 import UsageRing from './UsageRing';
@@ -82,7 +85,7 @@ const UsageCard = ({
   const statusLabel = isExhausted ? '额度耗尽' : USAGE_TONE_LABEL[tone];
 
   const usedPercent =
-    remainingPercent !== null ? Math.max(0, 100 - Math.round(remainingPercent)) : null;
+    remainingPercent !== null ? formatPercentLabel(Math.max(0, 100 - remainingPercent)) : null;
 
   return (
     <section className="bento-card flex flex-col justify-between overflow-hidden">
@@ -112,15 +115,15 @@ const UsageCard = ({
                   'aria-label': `${label}剩余`,
                   'aria-valuemin': 0,
                   'aria-valuemax': 100,
-                  'aria-valuenow': Math.round(remainingPercent),
-                  'aria-valuetext': `剩余 ${Math.round(remainingPercent)}%`,
+                  'aria-valuenow': remainingAriaValue(remainingPercent),
+                  'aria-valuetext': `剩余 ${formatPercentLabel(remainingPercent)}`,
                 })}
           >
             <UsageRing percent={remainingPercent} kind={kind} size={118} stroke={13} danger={tone === 'danger'}>
               <div className="flex flex-col items-center">
               <div className="flex items-baseline">
                 <span className="text-[30px] font-semibold leading-none tracking-[-0.035em] text-foreground tabular-nums">
-                  {remainingPercent === null ? '—' : Math.round(remainingPercent)}
+                  {remainingPercent === null ? '—' : formatPercentNumber(remainingPercent)}
                 </span>
                 {remainingPercent !== null && (
                   <span className="ml-0.5 text-[14px] font-medium text-muted-foreground">%</span>
@@ -141,7 +144,7 @@ const UsageCard = ({
             {usedPercent !== null && (
               <div>
                 <p className="text-label text-[var(--label)]">已消耗</p>
-                <p className="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums">{usedPercent}%</p>
+                <p className="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums">{usedPercent}</p>
               </div>
             )}
           </div>

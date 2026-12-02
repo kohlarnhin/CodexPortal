@@ -109,3 +109,22 @@ export function resolveCurrentUsage(
     && (!Number.isFinite(cachedAt) || pushedAt >= cachedAt);
   return { usage: isLive ? pushed : account.usage, isLive };
 }
+
+/** 展示用百分比文案（剩余或已用）：0 < x < 1 显示「不足 1%」，接近满额（99 < x < 100）显示 99%，避免取整造成误读。 */
+export function formatPercentLabel(remaining: number): string {
+  if (remaining > 0 && remaining < 1) return '不足 1%';
+  if (remaining > 99 && remaining < 100) return '99%';
+  return `${Math.round(remaining)}%`;
+}
+
+/** 环中心的大号数字：与 formatPercentLabel 保持一致。 */
+export function formatPercentNumber(remaining: number): string {
+  if (remaining > 0 && remaining < 1) return '<1';
+  if (remaining > 99 && remaining < 100) return '99';
+  return String(Math.round(remaining));
+}
+
+/** meter 的 aria-valuenow：保留一位小数，不把微量余量报成 0。 */
+export function remainingAriaValue(remaining: number): number {
+  return Math.round(Math.min(100, Math.max(0, remaining)) * 10) / 10;
+}
