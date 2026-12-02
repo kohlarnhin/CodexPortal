@@ -24,8 +24,8 @@ export default function PlanBadge({ planType, accountType }: { planType?: string
   const label = getPlanLabel(planType, accountType);
   if (!label) return null;
   return (
-    <span className="dp-chip shrink-0" data-tone={GLASS_PLANS.has(key) ? 'glass' : undefined}>
-      {label}
+    <span className="dp-chip min-w-0" data-tone={GLASS_PLANS.has(key) ? 'glass' : undefined}>
+      <span className="truncate" title={label}>{label}</span>
     </span>
   );
 }

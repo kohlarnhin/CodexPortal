@@ -48,10 +48,10 @@ export const DualUsageRing: React.FC<{
     <div
       role="img"
       aria-label={`${primaryLabel}${p === null ? '未知' : formatPercentLabel(p)}${s === null ? '' : `，每周剩余 ${formatPercentLabel(s)}`}`}
-      className="relative shrink-0"
-      style={{ width: size, height: size }}
+      className="@container relative w-full min-w-0"
+      style={{ maxWidth: size }}
     >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <svg viewBox={`0 0 ${size} ${size}`} className="block h-auto w-full" aria-hidden="true">
         <defs>
           <linearGradient id={`${gid}a`} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#FDBA74" />
@@ -78,10 +78,12 @@ export const DualUsageRing: React.FC<{
         ))}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="dp-num leading-none font-semibold text-foreground" style={{ fontSize: 50 * scale, letterSpacing: '-0.04em' }}>
+        <span className="dp-num text-[clamp(20px,15cqw,50px)] leading-none font-semibold tracking-[-0.04em] text-foreground">
           {headline === null ? '—' : `${formatPercentNumber(headline)}%`}
         </span>
-        <span className="mt-2 text-[13px] text-muted-foreground">{p !== null ? primaryLabel : '额度未知'}</span>
+        <span className="mt-[clamp(4px,2.7cqw,8px)] max-w-[54%] truncate text-[clamp(11px,4.4cqw,13px)] text-muted-foreground" title={p !== null ? primaryLabel : '额度未知'}>
+          {p !== null ? primaryLabel : '额度未知'}
+        </span>
       </div>
     </div>
   );
@@ -138,40 +140,40 @@ export const SuccessionCard: React.FC<{
   else if (status && !nextAccount) emptyText = '暂无可接替的账号';
 
   return (
-    <section className="dp-card flex min-h-[430px] flex-col" aria-label="预计接替">
+    <section className="@container dp-card flex flex-col" aria-label="预计接替">
       <div className="dp-card-head">
         <h3>预计接替</h3>
         <span className="dp-sub">{manualSwitch ? '智能调度已关闭' : '额度耗尽时自动切换'}</span>
       </div>
       {nextAccount ? (
-        <div className="dp-glass mx-[22px] mt-[18px] flex items-center gap-3 rounded-[18px] p-4">
-          <AccountAvatar name={name(nextAccount)} seed={nextAccount.id} size={42} />
+        <div className="dp-glass mx-[var(--card-inset)] mt-[var(--workspace-gap)] flex items-center gap-[clamp(7px,3.5cqw,12px)] rounded-[18px] p-[clamp(9px,4.5cqw,16px)]">
+          <AccountAvatar name={name(nextAccount)} seed={nextAccount.id} size="clamp(30px,12cqw,42px)" />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[14px] font-semibold text-foreground">{name(nextAccount)}</div>
-            <div className="mt-0.5 truncate text-[12.5px] text-muted-foreground">{sub(nextAccount)}</div>
+            <div className="truncate text-[14px] font-semibold text-foreground" title={name(nextAccount)}>{name(nextAccount)}</div>
+            <div className="mt-0.5 truncate text-[12.5px] text-muted-foreground" title={sub(nextAccount)}>{sub(nextAccount)}</div>
           </div>
-          <div className="dp-num text-[26px] font-semibold text-foreground">
+          <div className="dp-num shrink-0 text-[clamp(17px,7cqw,26px)] font-semibold text-foreground">
             {status?.next ? `${formatPercentNumber(status.next.remainingPercent)}%` : '—'}
           </div>
         </div>
       ) : (
-        <div className="mx-[22px] mt-[18px] rounded-[18px] bg-[var(--kv-fill)] px-4 py-5 text-[13px] text-muted-foreground">
+        <div className="mx-[var(--card-inset)] mt-[var(--workspace-gap)] rounded-[18px] bg-[var(--kv-fill)] px-4 py-5 text-[13px] text-muted-foreground">
           {emptyText ?? '正在读取调度状态…'}
         </div>
       )}
       {later.length > 0 && (
         <>
-          <div className="mx-[26px] mt-[18px] mb-0.5 text-[12px] text-[var(--text-3)]">之后</div>
+          <div className="mx-[var(--card-inset)] mt-[var(--workspace-gap)] mb-0.5 text-[12px] text-[var(--text-3)]">之后</div>
           {later.map(account => {
             const remaining = primaryRemaining(account);
             return (
-              <div key={account.id} className="flex items-center gap-3 px-[26px] py-[9px]">
+              <div key={account.id} className="flex items-center gap-2.5 px-[var(--card-inset)] py-[9px]">
                 <AccountAvatar name={name(account)} seed={account.id} size={30} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13.5px] font-semibold text-foreground">{name(account)}</div>
-                  <div className="mt-0.5 truncate text-[12.5px] text-muted-foreground">{sub(account)}</div>
+                  <div className="truncate text-[13.5px] font-semibold text-foreground" title={name(account)}>{name(account)}</div>
+                  <div className="mt-0.5 truncate text-[12.5px] text-muted-foreground" title={sub(account)}>{sub(account)}</div>
                 </div>
-                <span className="dp-num text-[14px] font-semibold text-foreground">
+                <span className="dp-num shrink-0 text-[14px] font-semibold text-foreground">
                   {remaining === null ? '—' : formatPercentLabel(remaining)}
                 </span>
               </div>
@@ -179,12 +181,12 @@ export const SuccessionCard: React.FC<{
           })}
         </>
       )}
-      <div className="mt-auto px-[22px] pt-4 pb-[22px]">
+      <div className="mt-auto px-[var(--card-inset)] pt-4 pb-[var(--card-inset)]">
         {manualSwitch ? (
           nextAccount && (
-            <button type="button" className="dp-btn w-full" onClick={() => manualSwitch(nextAccount)}>
-              <Repeat2 size={17} strokeWidth={2} aria-hidden="true" />
-              立即切换到 {name(nextAccount).split('@')[0]}
+            <button type="button" className="dp-btn w-full px-3" onClick={() => manualSwitch(nextAccount)}>
+              <Repeat2 size={17} strokeWidth={2} className="shrink-0" aria-hidden="true" />
+              <span className="truncate" title={name(nextAccount)}>立即切换到 {name(nextAccount).split('@')[0]}</span>
             </button>
           )
         ) : (
@@ -268,7 +270,7 @@ export const ActiveProjectsCard: React.FC<{ monitor: CodexSessionMonitor; onRefr
       {projects.length > 0 ? (
         <ul className="pt-2">
           {projects.map(project => (
-            <li key={project.key} className="flex items-center gap-3 px-[22px] py-[11px]">
+            <li key={project.key} className="flex items-center gap-2.5 px-[var(--card-inset)] py-[11px]">
               <span className="dp-ib"><Folder size={17} strokeWidth={1.8} /></span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[14px] font-semibold text-foreground">{project.name}</div>
@@ -347,9 +349,11 @@ export const TodayTokenCard: React.FC = () => {
   const delta = today && yesterday && yesterday.totalTokens > 0
     ? Math.round(((today.totalTokens - yesterday.totalTokens) / yesterday.totalTokens) * 100)
     : null;
+  const plotHeight = 110;
+  const slotWidth = 50;
 
   return (
-    <section className="dp-card min-h-[262px]" aria-label="今日 Token">
+    <section className="@container dp-card min-h-[clamp(204px,19vw,262px)]" aria-label="今日 Token">
       <div className="dp-card-head">
         <h3>今日 Token</h3>
         {delta !== null && (
@@ -358,38 +362,44 @@ export const TodayTokenCard: React.FC = () => {
           </span>
         )}
       </div>
-      <div className="flex items-end gap-7 px-[22px] pt-4 pb-5">
-        <div className="pb-7">
-          <div className="dp-num text-[38px] leading-none font-semibold text-foreground">
+      <div className="flex items-end gap-[clamp(10px,4.5cqw,28px)] px-[var(--card-inset)] pt-4 pb-5">
+        <div className="min-w-0 max-w-[30%] pb-6">
+          <div className="dp-num truncate text-[clamp(21px,6.7cqw,38px)] leading-none font-semibold text-foreground" title={days === null ? undefined : formatTokens(today?.totalTokens ?? 0)}>
             {days === null ? '—' : formatTokens(today?.totalTokens ?? 0)}
           </div>
-          <div className="mt-2 text-[12.5px] text-muted-foreground">
+          <div className="mt-2 text-[clamp(11px,2.9cqw,12.5px)] text-muted-foreground">
             {cacheRate === null ? '今日暂无用量' : `缓存命中 ${cacheRate}%`}
           </div>
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex h-[110px] items-end gap-2" aria-hidden="true">
+        <div className="min-w-0 flex-1" role="img" aria-label={`近七天 Token 用量：${series.map(item => `${item.label} ${formatTokens(item.day?.totalTokens ?? 0)}`).join('，')}`}>
+          <svg viewBox={`0 0 ${slotWidth * series.length} ${plotHeight}`} preserveAspectRatio="none" className="block h-[clamp(76px,24cqw,110px)] w-full" aria-hidden="true">
+            <defs>
+              <linearGradient id="today-token-fill" x2="0%" y2="100%">
+                <stop offset="0" stopColor="#FDBA74" />
+                <stop offset="1" stopColor="#F43F5E" />
+              </linearGradient>
+            </defs>
             {series.map((item, index) => {
               const value = item.day?.totalTokens ?? 0;
-              const isToday = index === 6;
+              const barHeight = Math.max(4, value / max * (plotHeight - 6));
               return (
-                <div
-                  key={item.key}
-                  className="flex-1 rounded-[5px]"
-                  style={{
-                    height: Math.max(4, (value / max) * 104),
-                    background: isToday
-                      ? 'linear-gradient(180deg, #FDBA74, #F43F5E)'
-                      : value > 0 ? 'var(--usage-primary-track)' : 'var(--track)',
-                  }}
-                  title={`${item.label} · ${formatTokens(value)}`}
-                />
+                <g key={item.key}>
+                  <title>{item.label} · {formatTokens(value)}</title>
+                  <rect
+                    x={index * slotWidth + 4}
+                    y={plotHeight - barHeight}
+                    width={slotWidth - 8}
+                    height={barHeight}
+                    rx={5}
+                    fill={index === 6 ? 'url(#today-token-fill)' : value > 0 ? 'var(--usage-primary-track)' : 'var(--track)'}
+                  />
+                </g>
               );
             })}
-          </div>
-          <div className="mt-2 flex gap-2 text-[11px] text-[var(--text-3)]">
+          </svg>
+          <div className="mt-2 grid grid-cols-7 text-center text-caption text-muted-foreground" aria-hidden="true">
             {series.map((item, index) => (
-              <span key={item.key} className={`flex-1 text-center ${index === 6 ? 'font-medium text-foreground' : ''}`}>{item.label}</span>
+              <span key={item.key} className={`truncate ${index === 6 ? 'font-medium text-foreground' : ''}`} title={item.label}>{item.label}</span>
             ))}
           </div>
         </div>

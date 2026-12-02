@@ -210,10 +210,10 @@ function App() {
           <header data-tauri-drag-region className="sidebar-titlebar">
             <div data-tauri-drag-region className="sidebar-chrome" />
             <div data-tauri-drag-region className="sidebar-brand">
-              <Logo className="size-[26px] shrink-0 rounded-[7px]" />
+              <Logo className="size-[clamp(22px,2.2vw,26px)] shrink-0 rounded-[7px]" />
               <h1
                 data-tauri-drag-region
-                className="truncate text-[16px] font-[650] tracking-[-0.01em] text-foreground select-none"
+                className="truncate text-[clamp(13px,1.4vw,16px)] font-[650] tracking-[-0.01em] text-foreground select-none"
               >
                 Codex Portal
               </h1>
@@ -221,9 +221,9 @@ function App() {
           </header>
 
           {/* 导航：分组间留白 */}
-          <nav className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-2.5" aria-label="主导航">
+          <nav className="min-h-0 flex-1 overflow-y-auto px-[var(--sidebar-inset)] pb-2" aria-label="主导航">
             {NAV_GROUPS.map((group, index) => (
-              <ul key={group.label} aria-label={group.label} className={cn('space-y-0.5', index > 0 && 'mt-2.5')}>
+              <ul key={group.label} aria-label={group.label} className={cn('space-y-0.5', index > 0 && 'mt-[clamp(6px,.8vw,10px)]')}>
                 {group.items.map(item => {
                   const isActive = activeTab === item.id;
                   return (
@@ -252,7 +252,7 @@ function App() {
           </nav>
 
           {/* 底部当前账号速览 + 版本 */}
-          <div className="shrink-0 px-3.5 pb-4 pt-2">
+          <div className="shrink-0 px-[var(--sidebar-inset)] pt-2 pb-[clamp(9px,1.25vw,16px)]">
             <MemoSidebarAccountStatus
               isEmailMaskingEnabled={isEmailMaskingEnabled}
               usageRevision={usageScheduler.usageRevision}
@@ -270,9 +270,9 @@ function App() {
               >
                 <span className="font-mono">{appVersion ? `v${appVersion}` : '—'}</span>
                 {availableUpdate ? (
-                  <span className="inline-flex items-center gap-1.5 text-foreground">
-                    <span className="bento-status-dot" data-tone="error" aria-hidden="true" />
-                    新版本 v{availableUpdate}
+                  <span className="inline-flex min-w-0 items-center gap-1.5 text-foreground">
+                    <span className="bento-status-dot shrink-0" data-tone="error" aria-hidden="true" />
+                    <span className="truncate" title={`新版本 v${availableUpdate}`}>新版本 v{availableUpdate}</span>
                   </span>
                 ) : (
                   <span>{updater.status === 'checking' ? '检查中…' : updater.status === 'up-to-date' ? '已是最新' : '关于'}</span>

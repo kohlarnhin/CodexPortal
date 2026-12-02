@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { useSessions } from '../hooks/useSessions';
-import { SessionEntry, SessionListPage, SessionProject, SessionRecord } from '../types/session';
+import { SessionEntry, SessionListPage, SessionRecord } from '../types/session';
 import { formatDateTime, formatRelativeTime } from '../utils/time';
 import { formatTokens } from '../utils/format';
 import { copyText } from '../utils/clipboard';
@@ -11,12 +11,18 @@ import SessionDetailPanel from './sessions/SessionDetailPanel';
 import ConfirmModal from './ConfirmModal';
 import ToggleSwitch from './ToggleSwitch';
 import PageHeader from './ui/page-header';
-import { Check, Copy, Folder, FolderOpen, Layers, Maximize2, RefreshCw, Search } from 'lucide-react';
+import { Check, Copy, Folder, FolderOpen, Layers, RefreshCw, Search } from 'lucide-react';
 import { errorMessage, toast } from './ui/toast';
 import { cn } from '../lib/utils';
 
 const ALL = '__all__';
 const PAGE_SIZE = 50;
+const TURN_STATUS = {
+  running: { label: '进行中', tone: 'info' },
+  completed: { label: '已完成', tone: 'success' },
+  aborted: { label: '已中断', tone: 'warning' },
+} as const;
+const formatSessionTokens = (value: number) => formatTokens(value).replace(/\.0([KMB])$/, '$1');
 
 interface SessionsPageProps {
   detailContainer: HTMLElement | null;
@@ -24,18 +30,19 @@ interface SessionsPageProps {
 
 /** 设计稿 04：左项目列表、中会话列表、右会话预览三栏。 */
 const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
-  const [selectedPath, setSelectedPath] = useState<string>(ALL);
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState('');
   const [page, setPage] = useState(0);
-  const previewRef = useRef<HTMLDivElement>(null);
+  const projectOptionsRef = useRef<HTMLDetailsElement>(null);
   const [includeSubagents, setIncludeSubagents] = useState(false);
   const [selectedSession, setSelectedSession] = useState<SessionRecord | null>(null);
   const [detailSession, setDetailSession] = useState<SessionRecord | null>(null);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const handleSessionsReset = useCallback(() => {
-    setSelectedPath(ALL);
+    setSelectedPath(null);
     setSearch('');
+    setPage(0);
     setSelectedSession(null);
     setDetailSession(null);
   }, []);
@@ -59,15 +66,33 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
     setSearch('');
     setPage(0);
     setSelectedSession(null);
-    if (path === ALL) {
-      sessions.activeProjectPathRef.current = null;
-    } else {
-      sessions.activeProjectPathRef.current = path;
-      void sessions.loadProjectSessions(path);
-    }
+    sessions.activeProjectPathRef.current = path === ALL ? null : path;
+    if (path !== ALL) void sessions.loadProjectSessions(path);
   }, [sessions.activeProjectPathRef, sessions.loadProjectSessions]);
 
-  // 「全部会话」走分页查询，支持全文搜索。
+  useEffect(() => {
+    if (!sessions.isLoading && (selectedPath === null || (selectedPath !== ALL && !selectedProject))) {
+      selectProject(sessions.projects[0]?.path ?? ALL);
+    }
+  }, [sessions.isLoading, sessions.projects, selectedPath, selectedProject, selectProject]);
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      const options = projectOptionsRef.current;
+      if (options?.open && !options.contains(event.target as Node)) options.open = false;
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick);
+  }, []);
+
+  const closeProjectOptions = () => {
+    const options = projectOptionsRef.current;
+    if (!options?.open) return;
+    options.open = false;
+    options.querySelector('summary')?.focus();
+  };
+
+  // 「全部会话」按会话 ID 分页查询。
   const [allResult, setAllResult] = useState<{ key: string; data: SessionListPage | null; error: string | null } | null>(null);
   const keyword = search.trim();
   const [retryNonce, setRetryNonce] = useState(0);
@@ -92,7 +117,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
   }, [selectedPath, keyword, page, includeSubagents, allKey]);
 
   const projectSessions = useMemo(() => {
-    if (selectedPath === ALL) return [];
+    if (selectedPath === null || selectedPath === ALL) return [];
     const lower = keyword.toLowerCase();
     return lower
       ? sessions.sessions.filter(session => session.id.toLowerCase().includes(lower) || session.title.toLowerCase().includes(lower))
@@ -100,7 +125,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
   }, [selectedPath, sessions.sessions, keyword]);
 
   const allCurrent = allResult?.key === allKey ? allResult : null;
-  const listLoading = selectedPath === ALL ? allCurrent === null : sessions.isLoadingSessions;
+  const listLoading = selectedPath === null || (selectedPath === ALL ? allCurrent === null : sessions.isLoadingSessions);
   const listTotal = selectedPath === ALL ? allCurrent?.data?.total ?? 0 : projectSessions.length;
   const allSessions = allCurrent?.data?.sessions;
   const listItems = useMemo(
@@ -118,12 +143,6 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
     if (!listLoading && !listError && settled && page > totalPages - 1) setPage(totalPages - 1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listLoading, listError, page, totalPages, allCurrent, sessions.sessionsSettled]);
-
-  const openSession = useCallback((session: SessionRecord) => {
-    setSelectedSession(session);
-    // 预览栏因窗口宽度隐藏时，直接打开完整对话。
-    if (!previewRef.current?.offsetParent) setDetailSession(session);
-  }, []);
 
   // 列表变化时保持选中项有效；默认选中第一条。
   useEffect(() => {
@@ -152,30 +171,25 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
     : undefined;
 
   return (
-    <div className="page-layout" style={{ visibility: detailSession && detailContainer ? 'hidden' : undefined }}>
+    <div className="page-layout sessions-page" style={{ visibility: detailSession && detailContainer ? 'hidden' : undefined }}>
       <PageHeader
         parent="会话"
         title={selectedProject?.name ?? '全部会话'}
         actions={
-          <>
-            <label className="dp-pill w-[240px] cursor-text justify-start text-[var(--text-3)]">
-              <Search size={14} strokeWidth={2} aria-hidden="true" />
-              <input
-                value={search}
-                onChange={event => { setSearch(event.target.value); setPage(0); }}
-                placeholder={selectedPath === ALL ? '搜索会话 ID' : '搜索标题或会话 ID'}
-                aria-label="搜索会话"
-                className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-[var(--text-3)]"
-              />
-            </label>
-            <button type="button" className="dp-pill" onClick={() => setIsResetConfirmOpen(true)} disabled={isSyncing}>
-              {sessions.isResetting ? '重置中…' : '重置'}
-            </button>
-            <button type="button" className="dp-pill" data-variant="glass" onClick={() => void sessions.manualSync()} disabled={isSyncing} aria-busy={isSyncing}>
-              <RefreshCw size={14} strokeWidth={2} className={isSyncing ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
-              {isSyncing ? '同步中…' : '立即同步'}
-            </button>
-          </>
+          <label
+            className="dp-pill sessions-search w-[clamp(166px,17.5vw,240px)] min-w-0 cursor-text justify-start text-[var(--text-3)]"
+            title={selectedPath === ALL ? '按会话 ID 搜索' : '按标题或会话 ID 搜索'}
+          >
+            <Search size={14} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+            <input
+              value={search}
+              onChange={event => { setSearch(event.target.value); setPage(0); }}
+              placeholder="搜索会话内容"
+              aria-label="搜索会话内容"
+              aria-description={selectedPath === ALL ? '按会话 ID 筛选' : '按标题或会话 ID 筛选'}
+              className="min-w-0 flex-1 bg-transparent text-label text-foreground outline-none placeholder:text-[var(--text-3)]"
+            />
+          </label>
         }
       />
 
@@ -206,34 +220,61 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
         </div>
       )}
 
-      <div className="page-body">
-        <div className="grid min-h-0 flex-1 grid-cols-[clamp(150px,20%,220px)_minmax(0,1fr)] gap-[18px] @min-[520px]/page:grid-cols-[clamp(150px,20%,220px)_minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="page-body pb-[clamp(26px,3.15vw,36px)]">
+        <div className="sessions-columns grid min-h-0 flex-1 gap-[var(--workspace-gap)]">
           {/* 项目 */}
-          <nav className="dp-card flex min-h-0 flex-col px-2.5 py-3" aria-label="项目">
-            <div className="px-2.5 pt-1.5 pb-2 text-[12px] text-[var(--text-3)]">项目 · {sessions.projects.length}</div>
-            {(sessions.projects.length > 6 || projectFilter !== '') && (
-              <input
-                value={projectFilter}
-                onChange={event => setProjectFilter(event.target.value)}
-                placeholder="筛选项目名称或路径"
-                aria-label="筛选项目"
-                className="bento-field mx-1 mb-2 h-8 rounded-[12px] px-2.5 text-[12.5px]"
-              />
-            )}
+          <nav className="dp-card flex min-h-0 flex-col overflow-visible px-[clamp(6px,.75vw,11px)] py-3" aria-label="项目">
+            <details ref={projectOptionsRef} className="relative z-10 shrink-0" onKeyDown={event => {
+              if (event.key === 'Escape' && projectOptionsRef.current?.open) {
+                event.stopPropagation();
+                closeProjectOptions();
+              }
+            }}>
+              <summary className="mb-1 cursor-pointer list-none rounded-[8px] px-[clamp(6px,.85vw,10px)] py-1.5 text-caption text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden" title="项目选项">
+                项目 · {sessions.projects.length}
+              </summary>
+              <div className="bento-popup absolute top-full left-0 grid w-[218px] gap-2 p-2.5">
+                {(sessions.projects.length > 6 || projectFilter !== '') && (
+                  <input
+                    value={projectFilter}
+                    onChange={event => setProjectFilter(event.target.value)}
+                    placeholder="筛选项目名称或路径"
+                    aria-label="筛选项目"
+                    className="bento-field h-8 min-w-0 rounded-[10px] px-2.5 text-label"
+                  />
+                )}
+                <ProjectItem
+                  icon={<Layers size={15} strokeWidth={1.9} />}
+                  name="全部会话"
+                  count={totalSessions}
+                  selected={selectedPath === ALL}
+                  onClick={() => { selectProject(ALL); closeProjectOptions(); }}
+                />
+                <div className="flex items-center justify-between gap-2 px-2 py-1 text-label text-muted-foreground">
+                  <span>包含子会话</span>
+                  <ToggleSwitch size="sm" label="包含子会话" checked={includeSubagents} onToggle={() => { setIncludeSubagents(value => !value); setPage(0); }} />
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" className="dp-pill h-8 flex-1 px-2" onClick={() => { closeProjectOptions(); setIsResetConfirmOpen(true); }} disabled={isSyncing}>
+                    {sessions.isResetting ? '重置中…' : '重置'}
+                  </button>
+                  <button type="button" className="dp-pill h-8 flex-1 px-2" data-variant="glass" onClick={() => { closeProjectOptions(); void sessions.manualSync(); }} disabled={isSyncing}>
+                    <RefreshCw size={13} strokeWidth={2} aria-hidden="true" />
+                    {isSyncing ? '同步中…' : '立即同步'}
+                  </button>
+                </div>
+                <p className="px-2 text-caption text-muted-foreground">
+                  {sessions.status?.lastSyncedAt ? `上次同步 ${formatRelativeTime(sessions.status.lastSyncedAt)}` : '尚未同步 · 每 5 分钟自动同步'}
+                </p>
+              </div>
+            </details>
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
-              <ProjectItem
-                icon={<Layers size={16} strokeWidth={1.9} />}
-                name="全部会话"
-                count={totalSessions}
-                selected={selectedPath === ALL}
-                onClick={() => selectProject(ALL)}
-              />
               {sessions.isLoading && sessions.projects.length === 0
                 ? [1, 2, 3].map(i => <div key={i} className="mx-1 my-1 h-9 animate-pulse rounded-[12px] bg-[var(--track)]" />)
                 : visibleProjects.map(project => (
                   <ProjectItem
                     key={project.path}
-                    icon={<Folder size={16} strokeWidth={1.9} />}
+                    icon={<Folder className="size-[clamp(14px,1.35vw,16px)]" strokeWidth={1.9} />}
                     name={project.name}
                     title={project.path}
                     count={project.sessionCount}
@@ -241,15 +282,6 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
                     onClick={() => selectProject(project.path)}
                   />
                 ))}
-            </div>
-            <div className="mt-2 border-t border-[var(--card-line)] px-2.5 pt-3">
-              <div className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground" title="子会话仍会同步并计入总用量，此开关仅控制列表显示范围">
-                <span>包含子会话</span>
-                <ToggleSwitch size="sm" label="包含子会话" checked={includeSubagents} onToggle={() => { setIncludeSubagents(value => !value); setPage(0); }} />
-              </div>
-              <p className="mt-2 truncate text-[11px] text-[var(--text-3)]">
-                {sessions.status?.lastSyncedAt ? `上次同步 ${formatRelativeTime(sessions.status.lastSyncedAt)}` : '尚未同步 · 每 5 分钟自动同步'}
-              </p>
             </div>
           </nav>
 
@@ -262,19 +294,22 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
                 </div>
               ) : listError ? (
                 <div role="alert" className="flex flex-col items-start gap-3 p-6 text-[13px]">
-                  <span className="text-destructive">{listError}</span>
+                  <span className="max-w-full [overflow-wrap:anywhere] text-destructive">{listError}</span>
                   <span className="flex gap-2">
                     <button
                       type="button"
                       className="dp-pill h-8 px-3 text-[12.5px]"
-                      onClick={() => (selectedPath === ALL ? setRetryNonce(value => value + 1) : void sessions.loadProjectSessions(selectedPath))}
+                      onClick={() => {
+                        if (selectedPath === ALL) setRetryNonce(value => value + 1);
+                        else if (selectedPath !== null) void sessions.loadProjectSessions(selectedPath);
+                      }}
                     >
                       重试
                     </button>
                     {page > 0 && (
                       <button type="button" className="dp-pill h-8 px-3 text-[12.5px]" onClick={() => {
                         setPage(value => Math.max(0, value - 1));
-                        if (selectedPath !== ALL) void sessions.loadProjectSessions(selectedPath);
+                        if (selectedPath !== ALL && selectedPath !== null) void sessions.loadProjectSessions(selectedPath);
                       }}>
                         上一页
                       </button>
@@ -293,30 +328,30 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
               ) : (
                 listItems.map((session, index) => {
                   const selected = selectedSession?.id === session.id;
+                  const title = session.title || session.id;
+                  const meta = [formatDateTime(session.lastActivityAt || session.startedAt), session.model].filter(Boolean).join(' · ');
                   return (
                     <button
                       key={session.id}
                       type="button"
                       data-no-press
-                      onClick={() => openSession(session)}
+                      onClick={() => setSelectedSession(session)}
                       onDoubleClick={() => setDetailSession(session)}
                       title="双击打开完整对话"
                       aria-current={selected ? 'true' : undefined}
                       className={cn(
-                        'block w-full cursor-pointer px-5 py-4 text-left transition-colors',
+                        'session-row block w-full min-w-0 cursor-pointer px-[clamp(12px,1.44vw,21px)] py-[clamp(9px,1.05vw,15px)] text-left transition-colors',
                         index > 0 && 'border-t border-[var(--card-line)]',
-                        selected ? 'bg-[var(--kv-fill)]' : 'hover:bg-[var(--hover)]',
+                        !selected && 'hover:bg-[var(--hover)]',
                       )}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <span className="line-clamp-1 text-[14px] font-semibold text-foreground">{session.title || session.id}</span>
-                        <span className="dp-num shrink-0 text-[12.5px] font-semibold text-foreground">{formatTokens(session.totalTokens)}</span>
+                      <div className="flex min-w-0 items-baseline justify-between gap-1.5">
+                        <span className="truncate text-[clamp(12.5px,1.27vw,14px)] font-semibold tracking-[-0.012em] text-foreground" title={title}>{title}</span>
+                        <span className="dp-num shrink-0 text-label font-semibold text-foreground">{formatSessionTokens(session.totalTokens)}</span>
                       </div>
-                      <div className="mt-[5px] truncate text-[12.5px] text-muted-foreground">
-                        {formatDateTime(session.lastActivityAt || session.startedAt)}
-                        {session.model ? ` · ${session.model}` : ''}
-                        {selectedPath === ALL ? ` · ${session.projectPath.split(/[\\/]/).filter(Boolean).pop() ?? ''}` : ''}
-                        {session.isSubagent ? ' · 子会话' : ''}
+                      <div className="mt-1 truncate text-label leading-tight text-muted-foreground" title={meta}>
+                        {meta}
+                        {session.isSubagent && <span className="sr-only"> · 子会话</span>}
                       </div>
                     </button>
                   );
@@ -326,14 +361,14 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
             {totalPages > 1 && (
               <div className="flex items-center justify-between gap-2 border-t border-[var(--card-line)] px-4 py-2.5 text-[12px] text-muted-foreground">
                 <button type="button" className="dp-pill h-7 px-3 text-[12px]" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>上一页</button>
-                <span className="tabular-nums">{page + 1} / {totalPages} · 共 {listTotal} 条</span>
+                <span className="min-w-0 truncate tabular-nums" title={`共 ${listTotal} 条`}>{page + 1} / {totalPages} · 共 {listTotal} 条</span>
                 <button type="button" className="dp-pill h-7 px-3 text-[12px]" disabled={page + 1 >= totalPages} onClick={() => setPage(value => Math.min(totalPages - 1, value + 1))}>下一页</button>
               </div>
             )}
           </section>
 
           {/* 预览 */}
-          <div ref={previewRef} className="hidden min-h-0 @min-[520px]/page:flex">
+          <div className="flex min-h-0 min-w-0">
             {selectedSession ? (
               <SessionPreview
                 key={selectedSession.id}
@@ -344,7 +379,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
                 onOpenFull={setDetailSession}
               />
             ) : (
-              <section className="dp-card flex flex-1 items-center justify-center text-[13px] text-muted-foreground">选择一个会话查看详情</section>
+              <section aria-label="会话预览" className="dp-card flex flex-1 items-center justify-center px-3 text-center text-body text-muted-foreground">选择一个会话查看详情</section>
             )}
           </div>
         </div>
@@ -394,12 +429,12 @@ const ProjectItem: React.FC<{
     title={title}
     aria-current={selected ? 'true' : undefined}
     className={cn(
-      'flex h-[42px] w-full cursor-pointer items-center gap-2.5 rounded-[12px] border px-2.5 text-left transition-colors',
+      'flex h-[clamp(31px,3.35vw,41px)] w-full min-w-0 cursor-pointer items-center gap-[clamp(3px,.5vw,8px)] rounded-[12px] border px-[clamp(3px,.45vw,9px)] text-left transition-colors',
       selected ? 'dp-glass text-foreground' : 'border-transparent text-muted-foreground hover:bg-[var(--hover)] hover:text-foreground',
     )}
   >
     <span className="shrink-0">{icon}</span>
-    <span className={cn('min-w-0 flex-1 truncate text-[13.5px]', selected ? 'font-semibold text-foreground' : 'font-medium')}>{name}</span>
+    <span className={cn('min-w-0 flex-1 truncate text-[clamp(11.5px,1.2vw,13.5px)]', selected ? 'font-semibold text-foreground' : 'font-medium')}>{name}</span>
     <span className={cn('dp-num shrink-0 text-[12px]', selected ? 'font-semibold text-foreground' : 'text-[var(--text-3)]')}>{count}</span>
   </button>
 );
@@ -447,6 +482,13 @@ const SessionPreview: React.FC<{
     const lastUserIndex = visible.map(entry => entry.role).lastIndexOf('user');
     return lastUserIndex >= 0 ? visible.slice(lastUserIndex, lastUserIndex + 2) : visible.slice(-2);
   }, [entries]);
+  const turnStatus = useMemo(
+    () => entries?.reduce<SessionEntry['turnStatus']>((status, entry) => entry.turnStatus ?? status, undefined),
+    [entries],
+  );
+  const status = turnStatus ? TURN_STATUS[turnStatus] : null;
+  const title = session.title || session.id;
+  const time = formatDateTime(session.startedAt);
 
   const handleCopy = async () => {
     if (await copyText(`codex resume ${session.id}`)) {
@@ -465,25 +507,36 @@ const SessionPreview: React.FC<{
   ] as const;
 
   return (
-    <section className="dp-card flex min-h-0 flex-1 flex-col" aria-label="会话预览">
-      <div className="px-[22px] pt-[22px]">
-        <h3 className="line-clamp-2 text-[17px] font-[650] text-foreground">{session.title || session.id}</h3>
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          <span className="dp-chip">{formatDateTime(session.startedAt)}</span>
-          {session.model && <span className="dp-chip">{session.model}</span>}
-          {session.isSubagent && <span className="dp-chip">子会话</span>}
-          <span className="dp-chip">{session.messageCount} 条消息</span>
+    <section className="@container dp-card flex min-h-0 flex-1 flex-col" aria-label="会话预览">
+      <div className="shrink-0 px-[var(--session-inset)] pt-[var(--session-inset)]">
+        <h3 className="text-[clamp(16px,4.8cqw,20px)] font-[650] text-foreground">
+          <button
+            type="button"
+            className="block max-w-full cursor-pointer truncate text-left hover:underline"
+            onClick={() => onOpenFull(session)}
+            title={`打开完整对话 · ${title}`}
+          >
+            {title}
+          </button>
+        </h3>
+        <div className="session-meta mt-2.5 flex min-w-0 items-center gap-[clamp(4px,.55vw,8px)]">
+          <time className="dp-chip block min-w-0 truncate leading-5" dateTime={session.startedAt} title={time}>{time}</time>
+          {session.model && <span className="dp-chip block min-w-0 truncate leading-5" title={session.model}>{session.model}</span>}
+          <span className="dp-chip shrink-0" data-tone={status?.tone} title="最后一轮对话的记录状态">{status?.label ?? (entries === null ? '读取中…' : '状态未知')}</span>
         </div>
       </div>
-      <div className="mx-[22px] mt-5 grid grid-cols-4 rounded-[16px] border border-[var(--card-line)]">
-        {stats.map(([label, value], index) => (
-          <div key={label} className={cn('px-3.5 py-3', index > 0 && 'border-l border-[var(--card-line)]')}>
-            <div className="text-[11.5px] text-muted-foreground">{label}</div>
-            <div className="dp-num mt-[3px] text-[17px] font-semibold text-foreground">{formatTokens(value)}</div>
-          </div>
-        ))}
+      <div className="mx-[var(--session-inset)] mt-[clamp(14px,1.5vw,20px)] grid shrink-0 grid-cols-4 rounded-[16px] border border-[var(--card-line)]">
+        {stats.map(([label, value], index) => {
+          const count = formatSessionTokens(value);
+          return (
+            <div key={label} className={cn('min-w-0 px-[clamp(6px,3cqw,14px)] py-[clamp(8px,3cqw,12px)]', index > 0 && 'border-l border-[var(--card-line)]')}>
+              <div className="text-caption text-muted-foreground">{label}</div>
+              <div className="dp-num truncate text-[clamp(14px,5cqw,18px)] font-semibold text-foreground" title={count}>{count}</div>
+            </div>
+          );
+        })}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[22px] py-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[var(--session-inset)] py-[var(--session-inset)]">
         {conversation === null ? (
           <div className="h-16 animate-pulse rounded-[16px] bg-[var(--track)]" />
         ) : conversation.length === 0 ? (
@@ -493,10 +546,10 @@ const SessionPreview: React.FC<{
             <div
               key={entry.id}
               className={cn(
-                'max-w-[88%] px-3.5 py-2.5 text-[13px] leading-[1.6] whitespace-pre-wrap break-words',
+                'w-fit shrink-0 px-[clamp(9px,3cqw,14px)] py-2.5 text-[clamp(12px,1.15vw,13px)] leading-[1.6] whitespace-pre-wrap [overflow-wrap:anywhere]',
                 entry.role === 'user'
-                  ? 'self-end rounded-[16px_16px_4px_16px] border border-[var(--glass-border)] bg-[var(--kv-fill)] text-foreground'
-                  : 'rounded-[16px_16px_16px_4px] border border-[var(--card-line)] text-foreground/90',
+                  ? 'max-w-[80%] self-end rounded-[16px_16px_4px_16px] border border-[var(--card-line)] bg-[var(--session-user-bubble)] text-foreground'
+                  : 'max-w-[88%] self-start rounded-[16px_16px_16px_4px] border border-[var(--card-line)] bg-card text-foreground/90',
               )}
             >
               <span className="line-clamp-6">{entry.text.trim()}</span>
@@ -504,16 +557,13 @@ const SessionPreview: React.FC<{
           ))
         )}
       </div>
-      <div className="flex gap-2.5 px-[22px] pb-[22px]">
-        <button type="button" className="dp-btn h-11 flex-1" onClick={() => void handleCopy()}>
-          {copied ? <Check size={15} strokeWidth={2.4} className="text-success" /> : <Copy size={15} strokeWidth={2} />}
+      <div className="session-preview-actions flex shrink-0 gap-[clamp(6px,.9vw,10px)] px-[var(--session-inset)] pb-[var(--session-inset)]">
+        <button type="button" className="dp-btn min-w-0 flex-1 gap-1.5 px-2 text-[clamp(11px,3.5cqw,14.5px)] whitespace-nowrap" onClick={() => void handleCopy()}>
+          {copied ? <Check size={15} strokeWidth={2.4} className="shrink-0 text-success" /> : <Copy size={15} strokeWidth={2} className="shrink-0" />}
           {copied ? '已复制' : '复制恢复命令'}
         </button>
-        <button type="button" className="dp-pill h-11 rounded-[22px]" onClick={() => onOpenFull(session)}>
-          <Maximize2 size={15} strokeWidth={2} />完整对话
-        </button>
-        <button type="button" className="dp-pill h-11 rounded-[22px]" onClick={() => onReveal(session)}>
-          <FolderOpen size={15} strokeWidth={2} />打开目录
+        <button type="button" className="dp-pill shrink-0 rounded-[22px]" onClick={() => onReveal(session)}>
+          <FolderOpen size={15} strokeWidth={2} className="shrink-0" />打开目录
         </button>
       </div>
     </section>

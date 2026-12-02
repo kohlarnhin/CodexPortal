@@ -43,16 +43,16 @@ function formatFullTime(timestamp: string) {
 const LogRow = memo(function LogRow({ entry }: { entry: LogEntry }) {
   const meta = LEVEL_META[entry.level];
   return (
-    <li className={cn('flex min-h-[52px] items-center gap-3.5 border-t border-[var(--card-line)] px-[22px] py-2 first:border-t-0', entry.level === 'error' && 'bg-[var(--log-error-row)]')}>
-      <time dateTime={entry.timestamp} title={formatFullTime(entry.timestamp)} className="shrink-0 font-mono text-[12.5px] text-[var(--text-3)] tabular-nums">
+    <li className={cn('grid min-h-[52px] grid-cols-[clamp(54px,13cqw,62px)_47px_minmax(0,clamp(56px,17cqw,112px))_minmax(0,1fr)] items-center gap-[clamp(7px,2.3cqw,14px)] border-t border-[var(--card-line)] px-[var(--card-inset)] py-2 first:border-t-0', entry.level === 'error' && 'bg-[var(--log-error-row)]')}>
+      <time dateTime={entry.timestamp} title={formatFullTime(entry.timestamp)} className="truncate font-mono text-[clamp(11px,2.4cqw,12.5px)] text-muted-foreground tabular-nums">
         {formatTime(entry.timestamp)}
       </time>
-      <span className="flex w-[62px] shrink-0 items-center gap-1.5 text-[11px] font-semibold" style={{ color: meta.text }}>
+      <span className="flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold" style={{ color: meta.text }}>
         <i className="size-[7px] shrink-0 rounded-full" style={{ background: meta.color }} aria-hidden="true" />
         {meta.label}
       </span>
-      <span className="dp-chip block min-w-[56px] max-w-[112px] shrink-0 truncate text-center" title={entry.source}>{entry.source}</span>
-      <span className="min-w-0 flex-1 text-[13px] whitespace-pre-wrap break-words text-foreground/90 select-text">{entry.message}</span>
+      <span className="dp-chip flex min-w-0 justify-center" title={entry.source}><span className="truncate">{entry.source}</span></span>
+      <span className="min-w-0 text-[13px] whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground/90 select-text">{entry.message}</span>
     </li>
   );
 });
@@ -130,8 +130,8 @@ export default function LogsPage() {
           </div>
         )}
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-[18px] @min-[520px]/page:grid-cols-[minmax(0,1fr)_clamp(220px,30%,300px)]">
-          <section className="dp-card flex min-h-0 flex-col py-2">
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,clamp(200px,30%,300px))] gap-[var(--workspace-gap)]">
+          <section className="@container dp-card flex min-h-0 flex-col py-2">
             <div
               ref={scrollRef}
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain [contain:layout_style]"
@@ -166,8 +166,8 @@ export default function LogsPage() {
             </div>
           </section>
 
-          <div className="flex flex-col gap-[18px]">
-            <section className="dp-card p-[22px]" aria-label="连接">
+          <div className="flex min-h-0 min-w-0 flex-col gap-[var(--workspace-gap)] overflow-y-auto">
+            <section className="dp-card shrink-0 p-[var(--card-inset)]" aria-label="连接">
               <div className="text-[15px] font-semibold text-foreground">连接</div>
               <div className="dp-kv mt-3.5">
                 <div>
@@ -180,7 +180,7 @@ export default function LogsPage() {
                 </div>
               </div>
             </section>
-            <section className="dp-card p-[22px]" aria-label="统计">
+            <section className="@container dp-card shrink-0 p-[var(--card-inset)]" aria-label="统计">
               <div className="text-[15px] font-semibold text-foreground">最近 {entries.length} 条</div>
               <div className="mt-3.5 grid grid-cols-3 text-center">
                 {([
@@ -189,7 +189,7 @@ export default function LogsPage() {
                   [counts.errors, '错误', 'var(--log-error-text)'],
                 ] as const).map(([value, label, color]) => (
                   <div key={label}>
-                    <div className="dp-num text-[26px] font-semibold" style={{ color }}>{value}</div>
+                    <div className="dp-num text-[clamp(17px,9cqw,26px)] font-semibold" style={{ color }}>{value}</div>
                     <div className="mt-0.5 text-[12px] text-muted-foreground">{label}</div>
                   </div>
                 ))}

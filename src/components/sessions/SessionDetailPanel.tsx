@@ -140,7 +140,7 @@ const SessionDetailPanel: React.FC<SessionDetailPanelProps> = ({
           }
         }
       }}
-      className="@container/session-detail absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--surface)] outline-none"
+      className="absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--surface)] outline-none"
     >
       <header className="shrink-0 border-b border-[var(--hairline-divider)] px-[var(--workspace-inset-inline)] pt-[var(--workspace-inset-top)] pb-3">
         <div data-tauri-drag-region className="flex min-h-9 min-w-0 items-center gap-2.5">
@@ -261,7 +261,7 @@ const SessionDetailPanel: React.FC<SessionDetailPanelProps> = ({
               <ChevronDown aria-hidden="true" size={13} />
             </button>
           </div>
-          <span className="ml-auto hidden min-w-0 truncate text-caption text-[var(--label)] @min-[760px]/session-detail:block">
+          <span className="ml-auto max-w-[36%] min-w-0 truncate text-caption text-[var(--label)]" title={session.model ?? undefined}>
             {[session.model, session.totalTokens > 0 ? `${formatTokens(session.totalTokens)} tokens` : null].filter(Boolean).join(' · ')}
           </span>
         </div>
@@ -293,8 +293,8 @@ const SessionDetailPanel: React.FC<SessionDetailPanelProps> = ({
               <dd className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
                 <span>{session.messageCount} 条消息记录</span>
                 <span>{formatFileSize(session.fileSize)}</span>
-                {session.model && <span>{session.model}</span>}
-                {session.cliVersion && <span>CLI v{session.cliVersion}</span>}
+                {session.model && <span className="max-w-full truncate" title={session.model}>{session.model}</span>}
+                {session.cliVersion && <span className="max-w-full truncate" title={session.cliVersion}>CLI v{session.cliVersion}</span>}
               </dd>
               {session.totalTokens > 0 && (
                 <>

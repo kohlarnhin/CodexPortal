@@ -72,11 +72,11 @@ const AppSettings: React.FC<AppSettingsProps> = ({
       <PageHeader parent="设置" title="应用设置" />
 
       <div className="page-scroll">
-        <div className="grid grid-cols-1 items-start gap-[18px] @min-[520px]/page:grid-cols-2">
-          <div className="flex flex-col gap-[18px]">
-            <section className="dp-card p-[22px]" aria-label="外观">
+        <div className="grid grid-cols-2 items-start gap-[var(--workspace-gap)]">
+          <div className="flex min-w-0 flex-col gap-[var(--workspace-gap)]">
+            <section className="@container dp-card p-[var(--card-inset)]" aria-label="外观">
               <div className="text-[15px] font-semibold text-foreground">外观</div>
-              <div className="mt-4 grid grid-cols-3 gap-3" role="radiogroup" aria-label="外观主题">
+              <div className="mt-4 grid grid-cols-3 gap-[clamp(6px,2.6cqw,12px)]" role="radiogroup" aria-label="外观主题">
                 {THEME_TILES.map(tile => {
                   const selected = appearance === tile.id;
                   return (
@@ -86,15 +86,15 @@ const AppSettings: React.FC<AppSettingsProps> = ({
                       role="radio"
                       aria-checked={selected}
                       onClick={() => onChangeAppearance(tile.id)}
-                      className={`cursor-pointer rounded-[16px] p-2.5 text-left transition-shadow ${selected ? 'border-[1.5px] border-[var(--selected-line)]' : 'border border-[var(--pill-line)] hover:bg-[var(--hover)]'}`}
+                      className={`min-w-0 cursor-pointer rounded-[16px] border p-[clamp(5px,2.5cqw,10px)] text-left transition-shadow ${selected ? 'border-[var(--selected-line)]' : 'border-[var(--pill-line)] hover:bg-[var(--hover)]'}`}
                     >
-                      <div className="flex h-[74px] gap-1.5 rounded-[10px] border border-[var(--pill-line)] p-2" style={{ background: tile.bg }} aria-hidden="true">
+                      <div className="flex h-[clamp(48px,16cqw,74px)] gap-1.5 rounded-[10px] border border-[var(--pill-line)] p-[clamp(4px,1.8cqw,8px)]" style={{ background: tile.bg }} aria-hidden="true">
                         <span className="w-[26%] rounded-[5px]" style={{ background: tile.side, boxShadow: 'inset 0 0 0 1px rgba(127,127,127,0.12)' }} />
                         <span className="flex-1 rounded-[5px]" style={{ background: tile.body }} />
                       </div>
-                      <div className={`mt-2.5 flex items-center gap-1.5 text-[13px] text-foreground ${selected ? 'font-semibold' : 'font-medium'}`}>
-                        <tile.icon size={14} strokeWidth={2} aria-hidden="true" />
-                        {tile.label}
+                      <div className={`mt-2.5 flex min-w-0 items-center gap-1 text-[clamp(11px,3cqw,13px)] text-foreground ${selected ? 'font-semibold' : 'font-medium'}`}>
+                        <tile.icon size={14} strokeWidth={2} className="shrink-0" aria-hidden="true" />
+                        <span className="truncate" title={tile.label}>{tile.label}</span>
                       </div>
                     </button>
                   );
@@ -135,7 +135,7 @@ const AppSettings: React.FC<AppSettingsProps> = ({
             </section>
           </div>
 
-          <div className="flex flex-col gap-[18px]">
+          <div className="flex min-w-0 flex-col gap-[var(--workspace-gap)]">
             <section className="dp-card" aria-label="免打扰">
               <div className="dp-card-head pb-1.5">
                 <h3>免打扰</h3>
@@ -146,12 +146,12 @@ const AppSettings: React.FC<AppSettingsProps> = ({
                   onToggle={() => void quietHours.toggleEnabled()}
                 />
               </div>
-              <div className="px-[22px] pt-2 pb-[22px]">
+              <div className="px-[var(--card-inset)] pt-2 pb-[var(--card-inset)]">
                 <div className="text-[12.5px] text-muted-foreground">
                   {quietHours.isLoading ? '正在读取免打扰设置…' : '推迟到期的自动额度刷新与窗口激活'}
                 </div>
                 {quietHours.settings && (
-                  <div className={`mt-4 flex items-center gap-3 ${quietHours.settings.enabled ? '' : 'opacity-50'}`}>
+                  <div className={`mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-[clamp(5px,.9vw,12px)] ${quietHours.settings.enabled ? '' : 'opacity-50'}`}>
                     <input
                       type="time"
                       step={60}
@@ -161,10 +161,10 @@ const AppSettings: React.FC<AppSettingsProps> = ({
                       disabled={quietHoursDisabled || !quietHours.settings.enabled}
                       onChange={(e) => quietHours.updateSettingsDraft({ startTime: e.target.value })}
                       onBlur={(e) => void quietHours.commitTimeChange({ startTime: e.target.value })}
-                      className="dp-pill h-11 min-w-0 flex-1 rounded-[22px] text-center text-[16px] font-semibold tabular-nums outline-none"
+                      className="dp-pill h-11 w-full min-w-0 rounded-[22px] px-[clamp(5px,.65vw,9px)] text-center text-[clamp(12px,1.4vw,16px)] font-semibold tabular-nums outline-none"
                     />
                     <span className="text-[var(--text-3)]">至</span>
-                    <div className="relative min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-1">
                       <input
                         type="time"
                         step={60}
@@ -174,10 +174,10 @@ const AppSettings: React.FC<AppSettingsProps> = ({
                         disabled={quietHoursDisabled || !quietHours.settings.enabled}
                         onChange={(e) => quietHours.updateSettingsDraft({ endTime: e.target.value })}
                         onBlur={(e) => void quietHours.commitTimeChange({ endTime: e.target.value })}
-                        className="dp-pill h-11 w-full rounded-[22px] text-center text-[16px] font-semibold tabular-nums outline-none"
+                        className="dp-pill h-11 w-full min-w-0 flex-1 rounded-[22px] px-[clamp(5px,.65vw,9px)] text-center text-[clamp(12px,1.4vw,16px)] font-semibold tabular-nums outline-none"
                       />
                       {crossesMidnight && (
-                        <span className="dp-chip absolute top-1/2 left-3 -translate-y-1/2">次日</span>
+                        <span className="dp-chip shrink-0 px-1.5">次日</span>
                       )}
                     </div>
                   </div>
@@ -220,9 +220,9 @@ const AppSettings: React.FC<AppSettingsProps> = ({
                   <div id="activation-model-hint" className="dp-row-desc">手动与自动激活共用，会消耗少量额度</div>
                 </div>
                 {activationModel.model !== null ? (
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex min-w-0 shrink-0 basis-[clamp(112px,47%,200px)] items-center gap-2">
                     {activationModel.isSaving && (
-                      <span role="status" aria-label="正在保存激活模型" className="text-muted-foreground">
+                      <span role="status" aria-label="正在保存激活模型" className="shrink-0 text-muted-foreground">
                         <LoaderCircle aria-hidden="true" size={13} className="animate-spin motion-reduce:animate-none" />
                       </span>
                     )}
@@ -234,7 +234,7 @@ const AppSettings: React.FC<AppSettingsProps> = ({
                       models={BUILTIN_MODELS}
                       selectionOnly
                       disabled={activationModel.isSaving}
-                      className="w-[200px]"
+                      className="min-w-0 flex-1"
                     />
                   </div>
                 ) : activationModel.loadError ? (
@@ -248,13 +248,13 @@ const AppSettings: React.FC<AppSettingsProps> = ({
               </div>
             </section>
 
-            <section className="dp-card flex items-center gap-3 px-[22px] py-[18px]" aria-label="版本">
+            <section className="dp-card flex items-center gap-2.5 px-[var(--card-inset)] py-[18px]" aria-label="版本">
               <span className="dp-glass grid size-9 shrink-0 place-items-center rounded-[11px] text-foreground">
                 <Terminal size={17} strokeWidth={2.2} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="text-[14px] font-semibold text-foreground">Codex Portal {appVersion ? `v${appVersion}` : ''}</div>
-                <div className="mt-0.5 text-[12.5px] text-muted-foreground">
+                <div className="truncate text-[14px] font-semibold text-foreground" title={appVersion ? `Codex Portal v${appVersion}` : 'Codex Portal'}>Codex Portal {appVersion ? `v${appVersion}` : ''}</div>
+                <div className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
                   {updateVersion ? `发现新版本 v${updateVersion}` : '查看版本说明与更新'}
                 </div>
               </div>

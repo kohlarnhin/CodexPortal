@@ -49,11 +49,12 @@ const UsageBar = ({ window, kind, first }: { window: AccountUsageWindow; kind: '
   const remaining = getRemainingPercent(window);
   const label = formatUsageWindowLabel(window, kind);
   const clock = resetClock(window.resetsAt);
+  const detail = `${SHORT_LABEL[label] ?? label}${clock ? ` · ${clock} 重置` : ''}`;
   const exhausted = remaining !== null && remaining <= 0;
   return (
     <div className={first ? '' : 'mt-3'}>
       <div className="mb-1.5 flex items-center justify-between gap-2 text-[12.5px] text-muted-foreground">
-        <span className="truncate">{SHORT_LABEL[label] ?? label}{clock ? ` · ${clock} 重置` : ''}</span>
+        <span className="truncate" title={detail}>{detail}</span>
         <span className={cn('dp-num shrink-0 font-semibold', exhausted ? 'text-destructive' : 'text-foreground')}>
           {remaining === null ? '未知' : exhausted ? '已用完' : formatPercentLabel(remaining)}
         </span>
@@ -120,6 +121,7 @@ const AccountCard: React.FC<AccountCardProps> = ({
 
   const displayName = getDisplayedEmail(account.name, isEmailMaskingEnabled);
   const canSwitch = Boolean(onSwitch) && !isActive && account.enabled && (isApiKey ? account.canActivate : account.canRefreshUsage);
+  const maskedKey = isApiKey ? maskApiKey(getAccountApiKey(account)) : '';
 
   return (
     <div
@@ -128,41 +130,41 @@ const AccountCard: React.FC<AccountCardProps> = ({
         isActive && 'bento-card-selected',
       )}
     >
-      <div className="flex flex-1 flex-col px-[22px] pt-[22px] pb-4">
-        <div className="flex items-center gap-3">
-          <span className={cn('shrink-0', !account.enabled && 'opacity-50 grayscale')}>
-            <AccountAvatar name={displayName} seed={account.id} size={40} />
+      <div className="flex flex-1 flex-col px-[var(--card-inset)] pt-[var(--card-inset)] pb-4">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-[clamp(6px,3.5cqw,12px)] gap-y-1">
+          <span className={cn('row-span-2 flex', !account.enabled && 'opacity-50 grayscale')}>
+            <AccountAvatar name={displayName} seed={account.id} size="clamp(29px,13cqw,40px)" />
           </span>
-          <div className={cn('min-w-0 flex-1', !account.enabled && 'opacity-50')}>
-            <h3 className="truncate text-[14px] font-semibold text-foreground select-text" title={displayName}>
-              {displayName}
-            </h3>
-            <div className="mt-[5px] flex flex-wrap items-center gap-1.5">
-              <PlanBadge planType={account.chatgptPlanType} accountType={account.accountType} />
-              <AuthBadge account={account} />
-              {!isApiKey && account.resetCredits && account.resetCredits.availableCount > 0 && (
-                <button type="button" onClick={() => onShowReset(account)} className="dp-chip cursor-pointer hover:text-foreground">
-                  重置卡 ×{account.resetCredits.availableCount}
-                </button>
-              )}
-            </div>
-          </div>
+          <h3 className={cn('truncate text-[14px] font-semibold text-foreground select-text', !account.enabled && 'opacity-50')} title={displayName}>
+            {displayName}
+          </h3>
           {isActive ? (
-            <span className="dp-chip shrink-0" data-tone="success">使用中</span>
+            <span className="dp-chip" data-tone="success">使用中</span>
           ) : !account.enabled ? (
-            <span className="dp-chip shrink-0">已禁用</span>
+            <span className="dp-chip">已禁用</span>
           ) : canSwitch ? (
             <button type="button" className="dp-pill h-[30px] shrink-0 px-3 text-[12.5px]" onClick={() => onSwitch?.(account)}>
               切换
             </button>
           ) : null}
+          <div className={cn('col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-[clamp(3px,1.6cqw,6px)] [&_.dp-chip]:px-[clamp(5px,2.3cqw,8px)]', !account.enabled && 'opacity-50')}>
+            <PlanBadge planType={account.chatgptPlanType} accountType={account.accountType} />
+            <AuthBadge account={account} />
+            {!isApiKey && account.resetCredits && account.resetCredits.availableCount > 0 && (
+              <button type="button" onClick={() => onShowReset(account)} className="dp-chip cursor-pointer hover:text-foreground">
+                重置卡 ×{account.resetCredits.availableCount}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className={cn('mt-auto pt-5', !account.enabled && 'opacity-50')}>
           {isApiKey ? (
             <div>
               <div className="text-[12.5px] text-muted-foreground">官方 API · 按量计费</div>
-              <code className="dp-num mt-1 block text-[20px] font-semibold text-foreground">{maskApiKey(getAccountApiKey(account))}</code>
+              <code className="dp-num mt-1 block truncate text-[clamp(14px,6cqw,20px)] font-semibold text-foreground" title={maskedKey}>
+                {maskedKey}
+              </code>
             </div>
           ) : usageWindows.length > 0 ? (
             usageWindows.map(({ window, kind }, index) => (
@@ -188,7 +190,7 @@ const AccountCard: React.FC<AccountCardProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-[var(--card-line)] px-4 py-1.5">
+      <div className="flex items-center justify-between gap-1.5 border-t border-[var(--card-line)] px-[clamp(7px,5cqw,16px)] py-1.5">
         <span className={cn('min-w-0 truncate pl-1.5 text-[11.5px] text-[var(--text-3)]', !account.enabled && 'opacity-50')} title={account.notes || undefined}>
           {account.notes
             ? account.notes
@@ -196,7 +198,7 @@ const AccountCard: React.FC<AccountCardProps> = ({
               ? formatUsageSyncedAt(account.usage.syncedAt)
               : `更新于 ${new Date(account.updatedAt).toLocaleDateString()}`}
         </span>
-        <div className="flex shrink-0 items-center">
+        <div className="flex min-w-0 shrink-0 items-center [&_button]:size-[clamp(22px,10.5cqw,28px)]">
           <ActionTooltip label={!account.enabled ? '账号已禁用' : canSendTest ? isApiKey ? '发送 API 测试消息（按量计费）' : '额度窗口激活（发送测试消息并消耗额度）' : '该账号暂无可用认证'}>
             <span className="inline-flex">
               <Button variant="ghost" size="icon-sm" onClick={() => onActivateWindow(account)} disabled={!canSendTest} aria-label={isApiKey ? '测试 API Key' : '额度窗口激活'}>

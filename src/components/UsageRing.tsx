@@ -22,8 +22,8 @@ export const UsageRing: React.FC<UsageRingProps> = ({ percent, kind, size = 112,
   const value = Math.max(0, Math.min(100, percent ?? 0));
   const [from, to] = GRADIENTS[kind];
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+    <div className="relative w-full min-w-0" style={{ maxWidth: size }}>
+      <svg viewBox={`0 0 ${size} ${size}`} className="block h-auto w-full -rotate-90" aria-hidden="true">
         <defs>
           <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor={danger ? 'var(--destructive)' : from} />

@@ -29,7 +29,6 @@ import {
   formatUsedPercentLabel,
 } from '../utils/accountUsage';
 import AccountAvatar from './AccountAvatar';
-import UsageRing from './UsageRing';
 import { Activity, ArrowRight, ChartLine, Check, CircleAlert, Copy, RefreshCw } from 'lucide-react';
 
 interface ActiveAccountProps {
@@ -85,7 +84,13 @@ function shortReset(resetsAt: number | null): string {
     : `${date.getMonth() + 1}月${date.getDate()}日`;
 }
 
-const KV_LABEL: Record<string, string> = { '5 小时额度': '5 小时', '周额度': '每周', '月额度': '每月' };
+const KV_LABEL: Record<string, string> = {
+  '5 小时额度': '5 小时',
+  '周额度': '每周',
+  '月额度': '每月',
+  '短周期额度': '短周期',
+  '长周期额度': '长周期',
+};
 
 const ActiveAccount: React.FC<ActiveAccountProps> = ({
   isEmailMaskingEnabled,
@@ -125,7 +130,7 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
         </div>
         <div className="page-body gap-4">
           <div className="h-24 rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
-          <div className="grid grid-cols-1 @min-[520px]/page:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-2 gap-[var(--workspace-gap)]">
             <div className="h-36 rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
             <div className="h-36 rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
           </div>
@@ -246,7 +251,7 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
         }
       />
 
-      <div className="page-scroll flex flex-col gap-[18px]">
+      <div className="page-scroll flex flex-col gap-[var(--workspace-gap)]">
         {!isApiKey && displayedUsageError && (
           <div role="alert" className="bento-tip shrink-0" data-tone="warning">
             <CircleAlert size={15} className="mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
@@ -254,10 +259,10 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
           </div>
         )}
 
-        <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[520px]/page:grid-cols-[1.45fr_1fr]">
+        <div className="grid shrink-0 grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-[var(--workspace-gap)]">
           {/* 账号 + 双环额度 */}
-          <section className="dp-card flex min-h-[430px] flex-col @min-[520px]/page:flex-row" aria-label="账号与额度">
-            <div className="flex flex-1 items-center justify-center p-6">
+          <section className="dp-card flex min-h-[clamp(312px,36vw,430px)]" aria-label="账号与额度">
+            <div className="flex min-w-0 flex-1 items-center justify-center px-[clamp(8px,1.6vw,24px)] py-[var(--card-inset)]">
               {isApiKey ? (
                 <div className="max-w-[260px] text-center">
                   <div className="text-[15px] font-semibold text-foreground">官方 API · 按量计费</div>
@@ -280,9 +285,9 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
               )}
             </div>
 
-            <div className="flex w-full flex-col px-[26px] pb-[26px] @min-[520px]/page:w-[clamp(210px,34%,300px)] @min-[520px]/page:pt-[26px] @min-[520px]/page:pl-0">
-              <div className="flex items-center gap-3">
-                <AccountAvatar name={displayName} seed={activeAccount.id} size={44} />
+            <div className="flex min-w-0 shrink-0 basis-[clamp(182px,46%,300px)] flex-col py-[var(--card-inset)] pr-[var(--card-inset)]">
+              <div className="flex min-w-0 items-center gap-[clamp(7px,.9vw,12px)]">
+                <AccountAvatar name={displayName} seed={activeAccount.id} size="clamp(32px,3.8vw,44px)" />
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-1">
                     <span className="truncate text-[15px] font-semibold text-foreground select-text" title={displayName}>
@@ -299,7 +304,7 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
                       </button>
                     </ActionTooltip>
                   </div>
-                  <div className="mt-[5px] flex flex-wrap gap-1.5">
+                  <div className="mt-[5px] flex min-w-0 gap-1.5">
                     <PlanBadge planType={activeAccount.chatgptPlanType} accountType={activeAccount.accountType} />
                     <AuthBadge account={activeAccount} />
                   </div>
@@ -310,24 +315,26 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
                 {usageWindows.map(({ window, kind }) => {
                   const remaining = getRemainingPercent(window);
                   const label = formatUsageWindowLabel(window, kind);
+                  const reset = shortReset(window.resetsAt);
                   return (
                     <div key={kind}>
-                      <span className="flex items-center gap-[7px]">
+                      <span className="flex min-w-0 items-center gap-1.5">
                         <i
-                          className="size-2 rounded-full"
+                          className="size-2 shrink-0 rounded-full"
                           style={{ background: getUsageTone(remaining) === 'danger' ? 'var(--destructive)' : kind === 'primary' ? '#F97316' : '#6366F1' }}
                           aria-hidden="true"
                         />
-                        {KV_LABEL[label] ?? label}
+                        <span className="truncate" title={label}>{KV_LABEL[label] ?? label.replace(/额度$/, '')}</span>
                       </span>
-                      <span className="dp-num">
-                        {remaining === null ? '—' : formatPercentLabel(remaining)} · {shortReset(window.resetsAt)}
+                      <span className="dp-num flex min-w-0 items-center gap-1 whitespace-nowrap">
+                        <span className="shrink-0">{remaining === null ? '—' : formatPercentLabel(remaining)}</span>
+                        <span className="truncate" title={reset}>· {reset}</span>
                       </span>
                     </div>
                   );
                 })}
                 <div>
-                  <span>{activeAccount.resetCredits ? '重置卡' : '凭据'}</span>
+                  <span className="shrink-0">{activeAccount.resetCredits ? '重置卡' : '凭据'}</span>
                   <span className="truncate" title={activeAccount.notes || undefined}>
                     {activeAccount.resetCredits
                       ? `×${activeAccount.resetCredits.availableCount}`
@@ -338,7 +345,7 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
 
               {currentUsage && (
                 <div className="mt-auto flex items-center gap-1.5 pt-5 text-[12px] text-[var(--text-3)]">
-                  <Activity size={13} strokeWidth={2} aria-hidden="true" />
+                  <Activity size={13} strokeWidth={2} className="shrink-0" aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate">
                     {sourceLabel} · {formatUsageSyncedAt(currentUsage.syncedAt).replace('更新于 ', '')}
                   </span>
@@ -366,7 +373,7 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
           onSwitched={() => void refresh(false)}
         />
 
-        <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[520px]/page:grid-cols-[1fr_1.45fr]">
+        <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] gap-[var(--workspace-gap)]">
           <ActiveProjectsCard monitor={sessionMonitor} onRefresh={onRefreshSessions} />
           <TodayTokenCard />
         </div>

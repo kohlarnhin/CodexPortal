@@ -149,15 +149,16 @@ export default function CodexInfo({ listenerStatus }: { listenerStatus: Listener
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 flex-col items-end gap-1">
+                  <div className="flex min-w-0 max-w-[46%] flex-col items-end gap-1">
                     {isLoadingVersions ? (
                       <span className="text-label text-muted-foreground">正在查询…</span>
                     ) : (
                       <>
                         <span
+                          title={version ?? undefined}
                           className={
                             version
-                              ? 'font-mono text-body font-semibold text-foreground tabular-nums select-text'
+                              ? 'max-w-full truncate font-mono text-body font-semibold text-foreground tabular-nums select-text'
                               : 'font-mono text-body text-[var(--label)]'
                           }
                         >
@@ -193,13 +194,13 @@ export default function CodexInfo({ listenerStatus }: { listenerStatus: Listener
                 </div>
               </div>
 
-              <div role="status" aria-busy={isLoadingAppServer} className="flex shrink-0 flex-col items-end gap-1">
+              <div role="status" aria-busy={isLoadingAppServer} className="flex min-w-0 max-w-[46%] flex-col items-end gap-1">
                 {isLoadingAppServer ? (
                   <span className="text-label text-muted-foreground">正在查询…</span>
                 ) : (
                   <>
                     {appServer?.version && (
-                      <span className="font-mono text-body font-semibold text-foreground tabular-nums select-text">
+                      <span className="max-w-full truncate font-mono text-body font-semibold text-foreground tabular-nums select-text" title={appServer.version}>
                         {appServer.version}
                       </span>
                     )}

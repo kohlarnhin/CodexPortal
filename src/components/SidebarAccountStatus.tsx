@@ -32,7 +32,7 @@ const MiniMeter = ({ window, kind }: { window: AccountUsageWindow; kind: 'primar
   const tone = getUsageTone(remaining);
   return (
     <div>
-      <div className="mt-[11px] mb-[5px] flex items-center justify-between gap-2 text-[11.5px] leading-4 text-muted-foreground">
+      <div className="mt-[clamp(6px,.9vw,11px)] mb-1 flex items-center justify-between gap-2 text-[11.5px] leading-4 text-muted-foreground">
         <span className="truncate">{SHORT_LABEL[label] ?? label}</span>
         <span className="dp-num shrink-0 font-semibold text-foreground">
           {remaining === null ? '—' : formatPercentLabel(remaining)}
@@ -49,7 +49,7 @@ const MiniMeter = ({ window, kind }: { window: AccountUsageWindow; kind: 'primar
               'aria-valuenow': remainingAriaValue(remaining),
               'aria-valuetext': `剩余 ${formatPercentLabel(remaining)}`,
             })}
-        className="dp-bar"
+        className="dp-bar h-[clamp(4px,.45vw,6px)]"
         data-kind={kind}
         data-tone={tone === 'danger' ? 'danger' : undefined}
       >
@@ -95,6 +95,7 @@ const SidebarAccountStatus: React.FC<SidebarAccountStatusProps> = ({
   const { usage } = resolveCurrentUsage(account, liveUsage);
 
   const planLabel = getPlanLabel(account.chatgptPlanType, account.accountType);
+  const displayName = getDisplayedEmail(account.name, isEmailMaskingEnabled);
 
   return (
     <button
@@ -102,13 +103,13 @@ const SidebarAccountStatus: React.FC<SidebarAccountStatusProps> = ({
       data-no-press
       onClick={onOpenDashboard}
       aria-label="查看当前账号"
-      className="w-full cursor-pointer rounded-[18px] border border-[var(--pill-line)] p-3.5 text-left outline-none transition-colors hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-ring/25"
+      className="w-full cursor-pointer rounded-[18px] border border-[var(--pill-line)] p-[clamp(8px,1.1vw,14px)] text-left outline-none transition-colors hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-ring/25"
     >
       <div className="flex min-w-0 items-center gap-[9px]">
-        <AccountAvatar name={getDisplayedEmail(account.name, isEmailMaskingEnabled)} seed={account.id} size={28} />
+        <AccountAvatar name={displayName} seed={account.id} size="clamp(24px,2.3vw,28px)" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[12.5px] font-semibold text-foreground">
-            {getDisplayedEmail(account.name, isEmailMaskingEnabled)}
+          <div className="truncate text-[12.5px] font-semibold text-foreground" title={displayName}>
+            {displayName}
           </div>
           <div className="truncate text-[11px] text-[var(--text-3)]">
             {planLabel ? `${planLabel} · 使用中` : '使用中'}
