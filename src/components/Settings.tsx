@@ -362,7 +362,7 @@ export default function Settings() {
         )}
 
         {activeTab === 'visual' && localConfig && (
-          <div className="grid shrink-0 grid-cols-1 items-start gap-[18px] @min-[960px]/page:grid-cols-[1.3fr_1fr]">
+          <div className="grid shrink-0 grid-cols-1 items-start gap-[18px] @min-[520px]/page:grid-cols-[1.3fr_1fr]">
             <section className="dp-card" aria-label="模型">
               <div className="dp-card-head pb-1.5"><h3>模型</h3></div>
               <SettingRow
@@ -544,7 +544,7 @@ export default function Settings() {
           ) : (
             <span>外部修改会提示冲突，保存前可预览差异</span>
           )}
-          <span className="ml-auto hidden items-center gap-1 text-[12px] text-[var(--text-3)] @min-[640px]/page:inline-flex">
+          <span className="ml-auto hidden items-center gap-1 text-[12px] text-[var(--text-3)] @min-[520px]/page:inline-flex">
             <kbd className="rounded-[5px] bg-[var(--chip-fill)] px-1.5 py-0.5 font-mono text-[10.5px] text-foreground">⌘S</kbd>
             保存
           </span>

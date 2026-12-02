@@ -173,7 +173,7 @@ const AccountList: React.FC<AccountListProps> = ({
           <div className="h-8 w-24 rounded-full bg-[var(--button-fill)] animate-pulse" />
         </div>
         <div className="page-body">
-          <div className="grid grid-cols-1 @min-[820px]/page:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 @min-[520px]/page:grid-cols-2 gap-3.5">
             {[1, 2].map(i => (
               <div key={i} className="h-52 rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
             ))}
@@ -311,7 +311,7 @@ const AccountList: React.FC<AccountListProps> = ({
         </div>
       ) : (
         <div className="page-scroll">
-          <div className="grid grid-cols-1 gap-4 pb-1 @min-[640px]/page:grid-cols-2 @min-[1000px]/page:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 pb-1 @min-[520px]/page:grid-cols-2 @min-[520px]/page:grid-cols-3">
             {filteredAccounts.map((account) => (
               <div key={account.id} className="min-w-0">
                 <AccountCard

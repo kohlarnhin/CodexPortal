@@ -206,13 +206,13 @@ const SkillManager: React.FC = () => {
 
       <div className="page-scroll flex flex-col">
         {isLoading ? (
-          <div className="grid grid-cols-1 gap-4 @min-[640px]/page:grid-cols-2 @min-[1000px]/page:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 @min-[520px]/page:grid-cols-2 @min-[520px]/page:grid-cols-3">
             {[1, 2, 3].map(i => <div key={i} className="h-[190px] animate-pulse rounded-[24px] bg-[var(--track)]" />)}
           </div>
         ) : (
           <>
             {visibleSkills.length > 0 && (
-              <div className="grid grid-cols-1 gap-4 @min-[640px]/page:grid-cols-2 @min-[1000px]/page:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 @min-[520px]/page:grid-cols-2 @min-[520px]/page:grid-cols-3">
                 {visibleSkills.map(skill => (
                   <SkillCard key={skill.dirName} skill={skill} onOpenDetail={handleOpenDetail} onRequestDelete={handleRequestDelete} />
                 ))}

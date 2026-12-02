@@ -72,7 +72,7 @@ const AppSettings: React.FC<AppSettingsProps> = ({
       <PageHeader parent="设置" title="应用设置" />
 
       <div className="page-scroll">
-        <div className="grid grid-cols-1 items-start gap-[18px] @min-[860px]/page:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-[18px] @min-[520px]/page:grid-cols-2">
           <div className="flex flex-col gap-[18px]">
             <section className="dp-card p-[22px]" aria-label="外观">
               <div className="text-[15px] font-semibold text-foreground">外观</div>
