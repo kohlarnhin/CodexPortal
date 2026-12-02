@@ -13,7 +13,7 @@ export const buttonVariants = cva(
         destructive:
           'bg-destructive text-white hover:opacity-90',
         outline:
-          'button-neutral',
+          'border border-[var(--pill-line)] bg-[var(--pill-fill)] text-foreground hover:bg-[var(--hover)]',
         secondary:
           'button-neutral',
         ghost:
@@ -23,7 +23,7 @@ export const buttonVariants = cva(
       },
       size: {
         default: 'h-9 px-4 text-[13px]',
-        sm: 'h-8 px-3.5 text-[12.5px]',
+        sm: 'h-[34px] px-3.5 text-[13px] font-[550]',
         lg: 'h-10 px-5 text-[13.5px]',
         icon: 'size-8 p-0',
         'icon-sm': 'size-7 p-0',

@@ -16,8 +16,8 @@ import ToggleSwitch from './ToggleSwitch';
 import SegmentedControl from './SegmentedControl';
 import ConfirmModal from './ConfirmModal';
 import DiffModal, { DiffItem } from './DiffModal';
-import SearchInput from './sessions/SearchInput';
-import { Copy, Globe, PenLine, Plus, Terminal, Trash2, X } from 'lucide-react';
+import { BuiltinMcpCard } from './BuiltinMcpCard';
+import { Copy, Globe, PenLine, Plus, RefreshCcw, Search, Terminal, Trash2, X } from 'lucide-react';
 import { errorMessage, toast } from './ui/toast';
 import PageHeader from './ui/page-header';
 
@@ -268,178 +268,119 @@ export default function MCPManager() {
   return (
     <div className="page-layout">
       <PageHeader
-        title="MCP 配置"
+        parent="MCP"
+        title={`${serverKeys.length} 个服务`}
         badge={serverKeys.length > 0 && (
           <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground tabular-nums">
             <span className="bento-status-dot" data-tone={activeCount > 0 ? 'running' : 'idle'} aria-hidden="true" />
-            {activeCount} / {serverKeys.length} 已启用
+            {activeCount} 个已启用
           </span>
         )}
         actions={
           <>
             {serverKeys.length > 2 && (
-              <div className="w-52">
-                <SearchInput
+              <label className="dp-pill w-[200px] cursor-text justify-start text-[var(--text-3)]">
+                <Search size={14} strokeWidth={2} aria-hidden="true" />
+                <input
                   value={searchQuery}
-                  onChange={setSearchQuery}
-                  label="搜索 MCP 服务器"
-                  placeholder="搜索名称或命令…"
+                  onChange={event => setSearchQuery(event.target.value)}
+                  placeholder="搜索名称或命令"
+                  aria-label="搜索 MCP 服务器"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-[var(--text-3)]"
                 />
-              </div>
+              </label>
             )}
-            <Button onClick={openAddModal} size="sm" aria-label="添加 MCP 配置">
-              <Plus size={14} />
-              添加
-            </Button>
+            <button type="button" className="dp-pill" data-variant="glass" onClick={openAddModal} aria-label="新增 MCP 配置">
+              <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+              新增 MCP
+            </button>
           </>
         }
       />
 
-      <div className="page-scroll flex flex-col">
-        {legacyDisabledKeys.length > 0 && (
-          <div role="status" className="bento-card mb-3.5 flex shrink-0 items-center justify-between gap-4 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="bento-status-dot" data-tone="warning" aria-hidden="true" />
-              <p className="min-w-0 text-label leading-relaxed text-foreground">
-                <span className="font-mono">{legacyDisabledKeys.join('、')}</span>
-                {' '}由旧版本以 disabled 标记停用，Codex 不识别该字段，这些服务实际仍在运行。
-              </p>
-            </div>
-            <Button variant="outline" size="sm" className="shrink-0" onClick={applyLegacyDisabled}>
-              应用停用
-            </Button>
-          </div>
-        )}
-
-        {serverKeys.length === 0 ? (
-          <div className="bento-empty flex-1 py-16">
-            <div className="mb-3.5 grid size-11 place-items-center rounded-[12px] bg-[var(--button-fill)] text-muted-foreground">
-              <Globe size={20} />
-            </div>
-            <h3 className="mb-1 text-subtitle font-semibold text-foreground">暂无 MCP 配置</h3>
-            <p className="mb-5 text-body text-muted-foreground">添加你的第一个 Model Context Protocol 服务器。</p>
-            <Button size="sm" onClick={openAddModal}>
-              <Plus size={14} />
-              添加 MCP 服务器
-            </Button>
-          </div>
-        ) : filteredKeys.length === 0 ? (
-          <div className="bento-empty flex-1 py-12">
-            <p className="mb-3 text-body text-muted-foreground">
-              未找到包含 &quot;{searchQuery}&quot; 的 MCP 服务器
-            </p>
-            <Button variant="outline" size="sm" onClick={() => setSearchQuery('')}>
-              清除搜索
-            </Button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 @min-[760px]/page:grid-cols-2 gap-4 pb-1">
-            {filteredKeys.map((key) => {
-              const server = servers[key];
-              if (!server) return null;
-              const isActive = isServerEnabled(server);
-              const isHttp = !!server.url;
-              const commandDisplay = isHttp
-                ? server.url
-                : [server.command, ...(server.args || [])].filter(Boolean).join(' ');
-              const envCount = server.env ? Object.keys(server.env).length : 0;
-
-              return (
-                <div
-                  key={key}
-                  className={cn(
-                    'bento-card group flex min-h-[144px] min-w-0 flex-col justify-between overflow-hidden',
-                  )}
-                >
-                  <div className="px-5 pt-5 pb-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className={cn('flex min-w-0 flex-1 items-center gap-3 transition-opacity', !isActive && 'opacity-55 group-hover:opacity-85')}>
-                        <div className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-[var(--button-fill)] text-muted-foreground">
-                          {isHttp ? <Globe size={17} /> : <Terminal size={17} />}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="truncate font-mono text-[14.5px] font-semibold tracking-[-0.01em] text-foreground leading-tight" title={key}>
-                              {key}
-                            </h3>
-                            <span className="shrink-0 rounded-full bg-[var(--button-fill)] px-2 py-0.5 font-mono text-caption font-medium uppercase text-muted-foreground">
-                              {isHttp ? 'HTTP' : 'STDIO'}
-                            </span>
-                            {envCount > 0 && (
-                              <span className="shrink-0 rounded-full bg-[var(--button-fill)] px-2 py-0.5 font-mono text-caption text-muted-foreground">
-                                {envCount} env
-                              </span>
-                            )}
-                          </div>
-                        </div>
+      <div className="page-scroll">
+        <div className="grid grid-cols-1 items-start gap-[18px] @min-[900px]/page:grid-cols-[1.6fr_1fr]">
+          <section className="dp-card min-w-0" aria-label="MCP 服务">
+            {serverKeys.length === 0 ? (
+              <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+                <div className="dp-ib mb-3.5 size-11 rounded-[12px]"><Globe size={20} /></div>
+                <h3 className="mb-1 text-[14px] font-semibold text-foreground">暂无 MCP 配置</h3>
+                <p className="mb-5 text-[12.5px] text-muted-foreground">添加你的第一个 Model Context Protocol 服务器。</p>
+                <button type="button" className="dp-pill" data-variant="glass" onClick={openAddModal}>
+                  <Plus size={15} strokeWidth={2.2} />新增 MCP
+                </button>
+              </div>
+            ) : filteredKeys.length === 0 ? (
+              <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+                <p className="mb-3 text-[13px] text-muted-foreground">未找到包含 &quot;{searchQuery}&quot; 的 MCP 服务器</p>
+                <button type="button" className="dp-pill" onClick={() => setSearchQuery('')}>清除搜索</button>
+              </div>
+            ) : (
+              filteredKeys.map(key => {
+                const server = servers[key];
+                if (!server) return null;
+                const isActive = isServerEnabled(server);
+                const isHttp = !!server.url;
+                const commandDisplay = isHttp ? server.url : [server.command, ...(server.args || [])].filter(Boolean).join(' ');
+                const envCount = server.env ? Object.keys(server.env).length : 0;
+                return (
+                  <div key={key} className="dp-row group min-h-[76px]">
+                    <span className={cn('dp-ib transition-opacity', !isActive && 'opacity-55')}>
+                      {isHttp ? <Globe size={17} strokeWidth={1.8} /> : <Terminal size={17} strokeWidth={1.8} />}
+                    </span>
+                    <div className={cn('min-w-0 flex-1 transition-opacity', !isActive && 'opacity-55 group-hover:opacity-85')}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="dp-row-title truncate" title={key}>{key}</span>
+                        <span className="dp-chip" data-tone={isHttp ? 'info' : undefined}>{isHttp ? 'HTTP' : 'STDIO'}</span>
+                        {envCount > 0 && <span className="dp-chip">{envCount} env</span>}
+                        {!isActive && <span className="dp-chip">已停用</span>}
                       </div>
-
-                      <div className="pt-1 shrink-0">
-                        <ToggleSwitch
-                          label={`切换启用 ${key}`}
-                          checked={isActive}
-                          onToggle={() => handleToggle(key)}
-                        />
-                      </div>
-                    </div>
-
-                    <div className={cn('mt-3.5 rounded-[10px] bg-muted/65 px-3 py-2 transition-opacity dark:bg-white/[0.04]', !isActive && 'opacity-55 group-hover:opacity-85')}>
-                      <p className="truncate font-mono text-label text-muted-foreground select-text" title={commandDisplay}>
+                      <p className="mt-1 truncate font-mono text-[12.5px] text-muted-foreground select-text" title={commandDisplay}>
                         {commandDisplay}
                       </p>
                     </div>
-                  </div>
-
-                  <div className="mt-auto flex items-center justify-between gap-3 border-t border-[var(--hairline-divider)] px-5 py-2.5">
-                    <span className={cn('inline-flex items-center gap-1.5 text-caption text-muted-foreground transition-opacity', !isActive && 'opacity-70 group-hover:opacity-100')}>
-                      <span
-                        className="bento-status-dot"
-                        data-tone={isActive ? 'running' : 'idle'}
-                        aria-hidden="true"
-                      />
-                      {isActive ? '已启用' : '已停用'}
-                    </span>
-
-                    <div className="flex items-center gap-0.5">
+                    <div className="flex shrink-0 items-center">
                       <ActionTooltip label="编辑配置">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => openServerModal(key, server, 'edit')}
-                          aria-label="编辑配置"
-                        >
+                        <Button variant="ghost" size="icon-sm" onClick={() => openServerModal(key, server, 'edit')} aria-label="编辑配置">
                           <PenLine size={14} />
                         </Button>
                       </ActionTooltip>
                       <ActionTooltip label="复制配置">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => openServerModal(key, server, 'copy')}
-                          aria-label={`复制 ${key} 配置`}
-                        >
+                        <Button type="button" variant="ghost" size="icon-sm" onClick={() => openServerModal(key, server, 'copy')} aria-label={`复制 ${key} 配置`}>
                           <Copy aria-hidden="true" size={14} />
                         </Button>
                       </ActionTooltip>
                       <ActionTooltip label="删除配置">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => setDeleteConfirmKey(key)}
-                          aria-label="删除配置"
-                          className="hover:bg-destructive/10 hover:text-destructive"
-                        >
+                        <Button variant="ghost" size="icon-sm" onClick={() => setDeleteConfirmKey(key)} aria-label="删除配置" className="hover:bg-destructive/10 hover:text-destructive">
                           <Trash2 size={14} />
                         </Button>
                       </ActionTooltip>
                     </div>
+                    <ToggleSwitch label={`切换启用 ${key}`} checked={isActive} onToggle={() => handleToggle(key)} />
+                  </div>
+                );
+              })
+            )}
+          </section>
+
+          <div className="flex flex-col gap-[18px]">
+            <BuiltinMcpCard />
+            {legacyDisabledKeys.length > 0 && (
+              <section role="status" className="dp-card flex items-center gap-3 px-[22px] py-[18px]">
+                <span className="dp-ib border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] text-warning">
+                  <RefreshCcw size={16} strokeWidth={2} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-semibold text-foreground">发现 {legacyDisabledKeys.length} 处旧版 disabled 字段</div>
+                  <div className="mt-0.5 truncate text-[12.5px] text-muted-foreground" title={legacyDisabledKeys.join('、')}>
+                    Codex 不识别该字段，{legacyDisabledKeys.join('、')} 实际仍在运行
                   </div>
                 </div>
-              );
-            })}
+                <button type="button" className="dp-pill h-[30px] shrink-0 px-3 text-[12.5px]" onClick={applyLegacyDisabled}>迁移</button>
+              </section>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       <ConfirmModal

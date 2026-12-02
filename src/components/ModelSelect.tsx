@@ -172,7 +172,7 @@ export default function ModelSelect({ id, describedBy, value, onChange, models, 
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}
-        className="h-9 pr-9 font-medium text-foreground"
+        className="h-[34px] rounded-[17px] border-[var(--pill-line)] pr-9 pl-3.5 text-[13px] font-[550] text-foreground"
       />
       <button
         type="button"
@@ -187,7 +187,7 @@ export default function ModelSelect({ id, describedBy, value, onChange, models, 
           if (open) setIsOpen(false);
           else openMenu();
         }}
-        className="absolute right-1.5 top-1.5 grid size-6 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--hover)] hover:text-foreground disabled:pointer-events-none disabled:opacity-45"
+        className="absolute right-1.5 top-[5px] grid size-6 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--hover)] hover:text-foreground disabled:pointer-events-none disabled:opacity-45"
       >
         <ChevronDown
           aria-hidden="true"

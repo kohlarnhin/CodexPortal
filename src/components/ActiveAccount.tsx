@@ -3,12 +3,16 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAccounts } from '../hooks/useAccounts';
 import { getDisplayedEmail } from '../utils/accountEmail';
 import { getAccountApiKey, isApiKeyAccount, maskApiKey } from '../utils/accountAuth';
-import PlanBadge from './PlanBadge';
+import PlanBadge, { AuthBadge } from './PlanBadge';
+import { ActiveProjectsCard, DualUsageRing, SuccessionCard, TodayTokenCard } from './DashboardCards';
+import SwitchConfirmModal from './SwitchConfirmModal';
+import { useSmartSchedule } from '../hooks/useSmartSchedule';
+import type { Account } from '../types/account';
 import SchedulePreview from './SchedulePreview';
-import CodexSessionsPanel from './CodexSessionsPanel';
 import type { CodexLiveUsage, CodexSessionMonitor } from '../types/codexEvents';
 import Button from './ui/button';
 import { ActionTooltip } from './ui/tooltip';
+import { errorMessage, toast } from './ui/toast';
 import PageHeader from './ui/page-header';
 import { AccountUsageWindow } from '../types/account';
 import {
@@ -26,7 +30,7 @@ import {
 } from '../utils/accountUsage';
 import AccountAvatar from './AccountAvatar';
 import UsageRing from './UsageRing';
-import { ArrowRight, Calendar, ChartLine, Check, CircleAlert, Clock, Copy, RefreshCw, Users } from 'lucide-react';
+import { Activity, ArrowRight, ChartLine, Check, CircleAlert, Copy, RefreshCw } from 'lucide-react';
 
 interface ActiveAccountProps {
   isEmailMaskingEnabled: boolean;
@@ -70,109 +74,18 @@ const USAGE_TONE_DOT: Record<UsageTone, string> = {
   success: 'success',
 };
 
-const UsageCard = ({
-  window,
-  kind,
-}: {
-  window: AccountUsageWindow;
-  kind: 'primary' | 'secondary';
-}) => {
-  const remainingPercent = getRemainingPercent(window);
-  const label = formatUsageWindowLabel(window, kind);
-  const relativeTime = getRelativeResetTime(window.resetsAt);
+/** kv 行里的重置时间：今天显示时刻，其余显示日期。 */
+function shortReset(resetsAt: number | null): string {
+  if (!resetsAt) return '重置时间未知';
+  const date = new Date(resetsAt * 1000);
+  if (Number.isNaN(date.getTime())) return '重置时间未知';
+  const sameDay = date.toDateString() === new Date().toDateString();
+  return sameDay
+    ? `${date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })} 重置`
+    : `${date.getMonth() + 1}月${date.getDate()}日`;
+}
 
-  const tone = getUsageTone(remainingPercent);
-  const isExhausted = remainingPercent !== null && remainingPercent <= 0;
-  const statusLabel = isExhausted ? '额度耗尽' : USAGE_TONE_LABEL[tone];
-
-  const usedPercent =
-    remainingPercent !== null ? formatUsedPercentLabel(remainingPercent) : null;
-
-  return (
-    <section className="bento-card flex flex-col justify-between overflow-hidden">
-      <div className="px-[18px] pt-3.5 pb-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-label text-[var(--label)]">
-            {kind === 'primary' ? (
-              <Clock size={13} aria-hidden="true" />
-            ) : (
-              <Calendar size={13} aria-hidden="true" />
-            )}
-            <h4 className="font-medium">{label}</h4>
-          </div>
-
-          <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
-            <span className="bento-status-dot" data-tone={USAGE_TONE_DOT[tone]} aria-hidden="true" />
-            {statusLabel}
-          </span>
-        </div>
-
-        <div className="mt-3 flex items-center gap-5">
-          <div
-            {...(remainingPercent === null
-              ? { role: 'img', 'aria-label': `${label}：额度未知` }
-              : {
-                  role: 'meter',
-                  'aria-label': `${label}剩余`,
-                  'aria-valuemin': 0,
-                  'aria-valuemax': 100,
-                  'aria-valuenow': remainingAriaValue(remainingPercent),
-                  'aria-valuetext': `剩余 ${formatPercentLabel(remainingPercent)}`,
-                })}
-          >
-            <UsageRing percent={remainingPercent} kind={kind} size={118} stroke={13} danger={tone === 'danger'}>
-              <div className="flex flex-col items-center">
-              <div className="flex items-baseline">
-                <span className="text-[30px] font-semibold leading-none tracking-[-0.035em] text-foreground tabular-nums">
-                  {remainingPercent === null ? '—' : formatPercentNumber(remainingPercent)}
-                </span>
-                {remainingPercent !== null && (
-                  <span className="ml-0.5 text-[14px] font-medium text-muted-foreground">%</span>
-                )}
-              </div>
-              <span className="mt-1 text-caption text-muted-foreground">{remainingPercent === null ? '额度未知' : '剩余'}</span>
-              </div>
-            </UsageRing>
-          </div>
-
-          <div className="min-w-0 flex-1 space-y-2.5">
-            <div>
-              <p className="text-label text-[var(--label)]">距离重置</p>
-              <p className="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums">
-                {relativeTime ?? '—'}
-              </p>
-            </div>
-            {usedPercent !== null && (
-              <div>
-                <p className="text-label text-[var(--label)]">已消耗</p>
-                <p className="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums">{usedPercent}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-3 border-t border-[var(--hairline-divider)] px-[18px] py-2.5 text-caption text-muted-foreground">
-        <span className="flex min-w-0 items-center gap-1.5 truncate">
-          <Clock size={12} className="shrink-0 text-[var(--label)]" aria-hidden="true" />
-          <span className="truncate">
-            {formatUsageResetAt(window.resetsAt)}
-            {relativeTime && (
-              <span className="ml-1 text-[var(--label)]">· {relativeTime}</span>
-            )}
-          </span>
-        </span>
-        {window.windowMinutes && (
-          <span className="shrink-0 font-mono text-[11px] text-[var(--label)]">
-            {window.windowMinutes >= 1440
-              ? `${Math.round(window.windowMinutes / 1440)}d`
-              : `${Math.round(window.windowMinutes / 60)}h`}
-          </span>
-        )}
-      </div>
-    </section>
-  );
-};
+const KV_LABEL: Record<string, string> = { '5 小时额度': '5 小时', '周额度': '每周', '月额度': '每月' };
 
 const ActiveAccount: React.FC<ActiveAccountProps> = ({
   isEmailMaskingEnabled,
@@ -188,6 +101,8 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
   const [usageError, setUsageError] = useState<string | null>(null);
   const [syncingUsage, setSyncingUsage] = useState(false);
   const [copied, setCopied] = useState(false);
+  const smartSchedule = useSmartSchedule();
+  const [switchTarget, setSwitchTarget] = useState<Account | null>(null);
   const activeAccountRef = useRef(activeAccountId);
   activeAccountRef.current = activeAccountId;
   const cachedUsageSyncedAt = accounts.find(account => account.id === activeAccountId)?.usage?.syncedAt;
@@ -287,152 +202,174 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
     }
   };
 
+  const primaryWindow = currentUsage?.primary ?? null;
+  const secondaryWindow = currentUsage?.secondary ?? null;
+  const primaryLabel = primaryWindow ? `${formatUsageWindowLabel(primaryWindow, 'primary')}剩余` : '额度剩余';
+  const sourceLabel = displayingLive
+    ? liveUsage.source === 'push'
+      ? '实时推送'
+      : liveUsage.source === 'manualRead'
+        ? '手动读取'
+        : '初始额度'
+    : '已同步额度';
+  const displayName = getDisplayedEmail(activeAccount.name, isEmailMaskingEnabled);
+
   return (
     <div className="page-layout">
       <PageHeader
         title="当前账号"
-        badge={currentUsage && (
-          <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
-            <span className="bento-status-dot" data-tone="running" aria-hidden="true" />
-            {displayingLive
-              ? liveUsage.source === 'push'
-                ? '实时推送'
-                : liveUsage.source === 'manualRead'
-                  ? '手动读取'
-                  : '初始额度'
-              : '已同步额度'}
-            {' · '}
-            {formatUsageSyncedAt(currentUsage.syncedAt)}
-          </span>
-        )}
         actions={
           <>
             {!isApiKey && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void handleRefreshUsage()}
-                disabled={usageRefreshing}
-              >
-                <RefreshCw size={13} className={usageRefreshing ? 'animate-spin' : ''} />
+              <Button variant="outline" size="sm" onClick={() => void handleRefreshUsage()} disabled={usageRefreshing}>
+                <RefreshCw size={14} strokeWidth={2} className={usageRefreshing ? 'animate-spin' : ''} />
                 {usageRefreshing ? '刷新中…' : '刷新额度'}
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={onNavigateToAccounts}>
-              <Users size={13} />
-              账号管理
-            </Button>
+            <ActionTooltip label={smartSchedule.enabled === false ? '开启后按额度自动切换账号，手动切换将停用' : '关闭后停止自动切换，可手动切换账号'}>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-pressed={smartSchedule.enabled !== false}
+                disabled={smartSchedule.enabled === null || smartSchedule.isSaving}
+                onClick={() => {
+                  void smartSchedule.setSmartSchedule(smartSchedule.enabled === false).catch(error => {
+                    toast.error(errorMessage(error, '智能调度设置失败'));
+                  });
+                }}
+              >
+                <span className="bento-status-dot" data-tone={smartSchedule.enabled === false ? undefined : 'success'} aria-hidden="true" />
+                智能调度 {smartSchedule.enabled === false ? '已关闭' : '已开启'}
+              </Button>
+            </ActionTooltip>
           </>
         }
       />
 
-      <div className="page-scroll flex flex-col gap-4">
-        {/* 账号身份一体化分组卡片 */}
-        <section aria-label="账号信息" className="bento-group shrink-0 overflow-hidden">
-          <div className="flex items-center justify-between gap-4 px-[18px] py-4">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <AccountAvatar name={getDisplayedEmail(activeAccount.name, isEmailMaskingEnabled)} seed={activeAccount.id} size={44} />
-
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="break-all text-title font-semibold tracking-[-0.01em] text-foreground leading-5 select-text">
-                    {getDisplayedEmail(activeAccount.name, isEmailMaskingEnabled)}
-                  </h3>
-                  <ActionTooltip label={copied ? '已复制' : '复制账号'}>
-                    <button
-                      type="button"
-                      onClick={handleCopyEmail}
-                      className="grid size-6 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--hover)] hover:text-foreground"
-                      aria-label="复制账号"
-                    >
-                      {copied ? (
-                        <Check size={13} strokeWidth={2.5} className="text-success" />
-                      ) : (
-                        <Copy size={13} />
-                      )}
-                    </button>
-                  </ActionTooltip>
-                  <PlanBadge planType={activeAccount.chatgptPlanType} accountType={activeAccount.accountType} />
-                </div>
-
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-label text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5 text-foreground">
-                    <span className="bento-status-dot" data-tone="running" aria-hidden="true" />
-                    当前生效
-                  </span>
-                  <span className="text-[var(--label)]">·</span>
-                  {activeAccount.notes ? (
-                    <span className="truncate" title={activeAccount.notes}>
-                      {activeAccount.notes}
-                    </span>
-                  ) : (
-                    <span>{isApiKey ? 'OpenAI 官方 API Key 凭据' : 'Codex 活跃会话凭据'}</span>
-                  )}
-                  {activeAccount.resetCredits && (
-                    <>
-                      <span className="text-[var(--label)]">·</span>
-                      <span className="font-medium text-foreground">
-                        重置卡 ×{activeAccount.resetCredits.availableCount}
-                      </span>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="border-t border-[var(--hairline-divider)] px-[18px] py-2.5">
-            <SchedulePreview accounts={accounts} isEmailMaskingEnabled={isEmailMaskingEnabled} />
-          </div>
-        </section>
-
-        {/* 错误提示 */}
+      <div className="page-scroll flex flex-col gap-[18px]">
         {!isApiKey && displayedUsageError && (
-          <div
-            role="alert"
-            className="bento-card flex items-start gap-2.5 px-4 py-3 text-label text-destructive"
-          >
-            <span className="bento-status-dot mt-1.5" data-tone="error" aria-hidden="true" />
+          <div role="alert" className="bento-tip shrink-0" data-tone="warning">
+            <CircleAlert size={15} className="mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
             <span className="flex-1 break-all">{displayedUsageError}</span>
           </div>
         )}
 
-        {/* 额度数据看板 */}
-        {isApiKey ? (
-          <section className="bento-group px-[18px] py-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-subtitle font-semibold text-foreground">官方 API · 按量计费</p>
-              <code className="text-label text-muted-foreground">{maskApiKey(getAccountApiKey(activeAccount))}</code>
+        <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[900px]/page:grid-cols-[1.45fr_1fr]">
+          {/* 账号 + 双环额度 */}
+          <section className="dp-card flex min-h-[430px] flex-col @min-[620px]/page:flex-row" aria-label="账号与额度">
+            <div className="flex flex-1 items-center justify-center p-6">
+              {isApiKey ? (
+                <div className="max-w-[260px] text-center">
+                  <div className="text-[15px] font-semibold text-foreground">官方 API · 按量计费</div>
+                  <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
+                    费用计入你的 OpenAI Platform 账户，可在「Token 用量」中查看本地会话消耗。
+                  </p>
+                </div>
+              ) : usageWindows.length > 0 ? (
+                <DualUsageRing primary={primaryWindow} secondary={secondaryWindow} primaryLabel={primaryLabel} />
+              ) : (
+                <div className="max-w-[240px] text-center">
+                  <ChartLine size={22} strokeWidth={1.5} className="mx-auto mb-2.5 text-[var(--text-3)]" />
+                  <div className="text-[13.5px] font-medium text-foreground">
+                    {usageRefreshing ? '正在更新额度…' : currentUsage ? '暂未同步到额度明细' : '等待当前账号额度'}
+                  </div>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
+                    使用本地会话后同步即可更新额度，实时监听可用时会自动接收推送。
+                  </p>
+                </div>
+              )}
             </div>
-            <p className="mt-1.5 text-label leading-relaxed text-muted-foreground">
-              当前费用计入你的 OpenAI Platform 账户，可在账号管理中测试 Key，或在「Token 用量」中查看本地会话消耗。
-            </p>
-          </section>
-        ) : usageWindows.length > 0 ? (
-          <div
-            className={`grid grid-cols-1 ${
-              usageWindows.length > 1 ? '@min-[560px]/page:grid-cols-2' : ''
-            } gap-3.5`}
-          >
-            {usageWindows.map(({ window, kind }) => (
-              <UsageCard key={kind} window={window} kind={kind} />
-            ))}
-          </div>
-        ) : (
-          <div className="bento-empty py-10">
-            <ChartLine size={22} strokeWidth={1.5} className="mb-2.5 text-[var(--label)]" />
-            <p className="text-subtitle font-medium text-foreground">
-              {usageRefreshing ? '正在更新额度…' : currentUsage ? '暂未同步到额度明细' : '等待当前账号额度'}
-            </p>
-            <p className="mt-1 max-w-sm text-label leading-relaxed text-muted-foreground">
-              使用本地会话后同步即可更新额度，实时监听可用时会自动接收推送。
-            </p>
-          </div>
-        )}
 
-        {sessionMonitor.connectionStatus !== 'unavailable' && (
-          <CodexSessionsPanel monitor={sessionMonitor} onRefresh={onRefreshSessions} onViewLogs={onViewLogs} />
-        )}
+            <div className="flex w-full flex-col px-[26px] pb-[26px] @min-[620px]/page:w-[300px] @min-[620px]/page:pt-[26px] @min-[620px]/page:pl-0">
+              <div className="flex items-center gap-3">
+                <AccountAvatar name={displayName} seed={activeAccount.id} size={44} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-1">
+                    <span className="truncate text-[15px] font-semibold text-foreground select-text" title={displayName}>
+                      {displayName}
+                    </span>
+                    <ActionTooltip label={copied ? '已复制' : '复制账号'}>
+                      <button
+                        type="button"
+                        onClick={handleCopyEmail}
+                        className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--hover)] hover:text-foreground"
+                        aria-label="复制账号"
+                      >
+                        {copied ? <Check size={13} strokeWidth={2.5} className="text-success" /> : <Copy size={13} />}
+                      </button>
+                    </ActionTooltip>
+                  </div>
+                  <div className="mt-[5px] flex flex-wrap gap-1.5">
+                    <PlanBadge planType={activeAccount.chatgptPlanType} accountType={activeAccount.accountType} />
+                    <AuthBadge account={activeAccount} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="dp-kv mt-[22px]">
+                {usageWindows.map(({ window, kind }) => {
+                  const remaining = getRemainingPercent(window);
+                  const label = formatUsageWindowLabel(window, kind);
+                  return (
+                    <div key={kind}>
+                      <span className="flex items-center gap-[7px]">
+                        <i
+                          className="size-2 rounded-full"
+                          style={{ background: getUsageTone(remaining) === 'danger' ? 'var(--destructive)' : kind === 'primary' ? '#F97316' : '#6366F1' }}
+                          aria-hidden="true"
+                        />
+                        {KV_LABEL[label] ?? label}
+                      </span>
+                      <span className="dp-num">
+                        {remaining === null ? '—' : formatPercentLabel(remaining)} · {shortReset(window.resetsAt)}
+                      </span>
+                    </div>
+                  );
+                })}
+                <div>
+                  <span>{activeAccount.resetCredits ? '重置卡' : '凭据'}</span>
+                  <span className="truncate" title={activeAccount.notes || undefined}>
+                    {activeAccount.resetCredits
+                      ? `×${activeAccount.resetCredits.availableCount}`
+                      : activeAccount.notes || (isApiKey ? maskApiKey(getAccountApiKey(activeAccount)) : 'Codex 活跃会话')}
+                  </span>
+                </div>
+              </div>
+
+              {currentUsage && (
+                <div className="mt-auto flex items-center gap-1.5 pt-5 text-[12px] text-[var(--text-3)]">
+                  <Activity size={13} strokeWidth={2} aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">
+                    {sourceLabel} · {formatUsageSyncedAt(currentUsage.syncedAt).replace('更新于 ', '')}
+                  </span>
+                  <button type="button" onClick={onViewLogs} className="shrink-0 cursor-pointer hover:text-foreground">
+                    查看日志
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <SuccessionCard
+            accounts={accounts}
+            activeAccountId={activeAccountId}
+            isEmailMaskingEnabled={isEmailMaskingEnabled}
+            manualSwitch={smartSchedule.enabled === false ? setSwitchTarget : undefined}
+          />
+        </div>
+
+        <SwitchConfirmModal
+          target={switchTarget}
+          current={activeAccount}
+          isEmailMaskingEnabled={isEmailMaskingEnabled}
+          onClose={() => setSwitchTarget(null)}
+          onSwitched={() => void refresh(false)}
+        />
+
+        <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[900px]/page:grid-cols-[1fr_1.45fr]">
+          <ActiveProjectsCard monitor={sessionMonitor} onRefresh={onRefreshSessions} />
+          <TodayTokenCard />
+        </div>
       </div>
     </div>
   );

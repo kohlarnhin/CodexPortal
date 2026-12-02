@@ -5,6 +5,7 @@ pub(crate) mod periods;
 pub(crate) mod quiet_hours;
 pub(crate) mod scheduler;
 pub(crate) mod scheduling;
+pub(crate) mod smart_schedule;
 pub(crate) mod usage;
 
 use crate::accounts::credits::ResetCreditsInfo;
@@ -905,15 +906,16 @@ pub(crate) async fn delete_account(
     Ok(())
 }
 
-/// 只供智能调度调用，调用者持有 ACCOUNT_SWITCH_LOCK。
+/// 智能调度（trigger 为 Some）或手动切换（trigger 为 None）调用，调用者持有 ACCOUNT_SWITCH_LOCK。
+/// 手动切换跳过调度决策核对，直接切到指定账号。
 async fn switch_active_account_locked(
     app: &tauri::AppHandle,
     state: &AppState,
     id: &str,
     excluded: &HashSet<String>,
-    trigger: &scheduling::SwitchTrigger,
+    trigger: Option<&scheduling::SwitchTrigger>,
 ) -> Result<bool, String> {
-    {
+    if let Some(trigger) = trigger {
         let db = state.db.lock().map_err(|error| error.to_string())?;
         let plan = scheduling::evaluate_candidates_for_trigger(&read_accounts(&db)?, excluded, Utc::now().timestamp(), trigger);
         if plan.decision.target_id() != Some(id) {
@@ -963,10 +965,14 @@ async fn switch_active_account_locked(
     {
         let mut db = state.db.lock().map_err(|e| e.to_string())?;
         sync_active_oauth_account(&db)?;
-        // 认证续期期间额度可能已改变；在同一个数据库临界区中重新决策后才提交。
-        let plan = scheduling::evaluate_candidates_for_trigger(&read_accounts(&db)?, excluded, Utc::now().timestamp(), trigger);
-        if plan.decision.target_id() != Some(id) {
-            return Ok(false);
+        // 认证续期期间额度可能已改变；在同一个数据库临界区中重新决策后才提交（手动切换除外）。
+        if let Some(trigger) = trigger {
+            let plan = scheduling::evaluate_candidates_for_trigger(&read_accounts(&db)?, excluded, Utc::now().timestamp(), trigger);
+            if plan.decision.target_id() != Some(id) {
+                return Ok(false);
+            }
+        } else if smart_schedule::read_enabled(&db) {
+            return Err("智能调度已开启，不能手动切换。请先关闭智能调度。".to_string());
         }
         let tx = db.transaction().map_err(|e| e.to_string())?;
 
@@ -1026,6 +1032,23 @@ async fn switch_active_account_locked(
     crate::logging::info("accounts", "账号已切换，准备重启 Codex app-server。");
     restart_after_account_switch(app).await;
     Ok(true)
+}
+
+/// 智能调度关闭时，用户手动切换到指定账号：写入认证并重启 Codex app-server。已是当前账号时返回 false。
+#[tauri::command]
+pub(crate) async fn switch_to_account(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<bool, String> {
+    if smart_schedule::is_enabled(&app) {
+        return Err("智能调度已开启，不能手动切换。请先关闭智能调度。".to_string());
+    }
+    let _switch_guard = ACCOUNT_SWITCH_LOCK
+        .try_lock()
+        .map_err(|_| "正在切换账号并重启 Codex，请稍候。".to_string())?;
+    crate::logging::info("accounts", "收到手动切换请求。");
+    switch_active_account_locked(&app, &state, &id, &HashSet::new(), None).await
 }
 
 /// 账号库为空时，从 ~/.codex/auth.json 导入 PAT、rt 或官方 API Key。

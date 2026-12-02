@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Account, AccountUsageWindow } from '../types/account';
 import { getDisplayedEmail } from '../utils/accountEmail';
-import PlanBadge from './PlanBadge';
+import PlanBadge, { AuthBadge } from './PlanBadge';
 import AccountAvatar from './AccountAvatar';
 import { getAccountApiKey, isApiKeyAccount, maskApiKey } from '../utils/accountAuth';
 import Button from './ui/button';
@@ -16,7 +16,7 @@ import {
   formatPercentLabel,
   getUsageTone,
 } from '../utils/accountUsage';
-import { ChartLine, FileText, LoaderCircle, PenLine, Power, PowerOff, RefreshCw, Trash2, Zap } from 'lucide-react';
+import { ChartLine, LoaderCircle, PenLine, Power, PowerOff, RefreshCw, Ticket, Trash2, Zap } from 'lucide-react';
 
 interface AccountCardProps {
   account: Account;
@@ -29,38 +29,47 @@ interface AccountCardProps {
   onActivateWindow: (account: Account) => void;
   onShowReset: (account: Account) => void;
   isUsageRefreshing: boolean;
+  /** 智能调度关闭时提供：显示「切换」按钮 */
+  onSwitch?: (account: Account) => void;
 }
 
-const CompactUsageMeter = ({
-  window,
-  kind,
-}: {
-  window: AccountUsageWindow;
-  kind: 'primary' | 'secondary';
-}) => {
-  const remainingPercent = getRemainingPercent(window);
+const SHORT_LABEL: Record<string, string> = { '5 小时额度': '5 小时', '周额度': '每周', '月额度': '每月' };
 
+function resetClock(resetsAt: number | null): string | null {
+  if (!resetsAt) return null;
+  const date = new Date(resetsAt * 1000);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+    : `${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
+/** 设计稿账号卡额度条：「5 小时 · 14:32 重置」+ 剩余百分比 + 彩色细条。 */
+const UsageBar = ({ window, kind, first }: { window: AccountUsageWindow; kind: 'primary' | 'secondary'; first: boolean }) => {
+  const remaining = getRemainingPercent(window);
+  const label = formatUsageWindowLabel(window, kind);
+  const clock = resetClock(window.resetsAt);
+  const exhausted = remaining !== null && remaining <= 0;
   return (
-    <div className="min-w-0 rounded-[10px] bg-muted/65 px-3 py-2.5 dark:bg-white/[0.04]">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="truncate text-caption text-[var(--label)]">
-          {formatUsageWindowLabel(window, kind)}
-        </span>
-        <span className="shrink-0 text-label font-semibold text-foreground tabular-nums">
-          {remainingPercent === null ? '未知' : formatPercentLabel(remainingPercent)}
+    <div className={first ? '' : 'mt-3'}>
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-[12.5px] text-muted-foreground">
+        <span className="truncate">{SHORT_LABEL[label] ?? label}{clock ? ` · ${clock} 重置` : ''}</span>
+        <span className={cn('dp-num shrink-0 font-semibold', exhausted ? 'text-destructive' : 'text-foreground')}>
+          {remaining === null ? '未知' : exhausted ? '已用完' : formatPercentLabel(remaining)}
         </span>
       </div>
-      <div className="h-[5px] overflow-hidden rounded-full bg-[var(--track)]">
-        <div
-          className="usage-fill h-full rounded-full transition-all duration-500"
-          data-kind={kind}
-          data-tone={getUsageTone(remainingPercent)}
-          style={{ width: `${remainingPercent ?? 0}%` }}
-        />
+      <div
+        className="dp-bar"
+        data-kind={kind}
+        data-tone={getUsageTone(remaining) === 'danger' ? 'danger' : undefined}
+        role="meter"
+        aria-label={`${label}剩余`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={remaining ?? 0}
+      >
+        <i style={{ width: `${remaining ?? 0}%` }} />
       </div>
-      <p className="mt-1.5 truncate text-[11px] text-[var(--label)]">
-        {formatUsageResetAt(window.resetsAt)}
-      </p>
     </div>
   );
 };
@@ -76,6 +85,7 @@ const AccountCard: React.FC<AccountCardProps> = ({
   onActivateWindow,
   onShowReset,
   isUsageRefreshing,
+  onSwitch,
 }) => {
   const [isSavingEnabled, setIsSavingEnabled] = useState(false);
   const isApiKey = isApiKeyAccount(account);
@@ -108,153 +118,64 @@ const AccountCard: React.FC<AccountCardProps> = ({
     usageWindows.push({ window: account.usage.secondary, kind: 'secondary' });
   }
 
+  const displayName = getDisplayedEmail(account.name, isEmailMaskingEnabled);
+  const canSwitch = Boolean(onSwitch) && !isActive && account.enabled && (isApiKey ? account.canActivate : account.canRefreshUsage);
+
   return (
     <div
       className={cn(
-        '@container/card bento-card flex h-full min-h-[196px] min-w-0 flex-col overflow-hidden transition-shadow',
+        '@container/card dp-card flex h-full min-h-[246px] min-w-0 flex-col transition-shadow',
         isActive && 'bento-card-selected',
       )}
     >
-      <div className="flex flex-1 flex-col px-[18px] pt-4 pb-3.5">
-        <div className="mb-3.5 flex flex-col items-start justify-between gap-2.5 @min-[560px]/card:flex-row @min-[560px]/card:items-center">
-          <div className="flex w-full min-w-0 items-center gap-2 @min-[560px]/card:w-auto @min-[560px]/card:flex-1">
-            <span className={cn('relative shrink-0', !account.enabled && 'opacity-50 grayscale')}>
-              <AccountAvatar name={getDisplayedEmail(account.name, isEmailMaskingEnabled)} seed={account.id} size={32} />
-              {isActive && (
-                <span
-                  className="bento-status-dot absolute -right-0.5 -bottom-0.5 ring-2 ring-[var(--card)]"
-                  data-tone="running"
-                  title="当前使用中"
-                  aria-hidden="true"
-                />
-              )}
-            </span>
-            <h3
-              className={cn(
-                'min-w-0 truncate text-[14px] font-semibold tracking-[-0.01em] text-foreground leading-tight select-text',
-                !account.enabled && 'opacity-50',
-              )}
-              title={getDisplayedEmail(account.name, isEmailMaskingEnabled)}
-            >
-              {getDisplayedEmail(account.name, isEmailMaskingEnabled)}
+      <div className="flex flex-1 flex-col px-[22px] pt-[22px] pb-4">
+        <div className="flex items-center gap-3">
+          <span className={cn('shrink-0', !account.enabled && 'opacity-50 grayscale')}>
+            <AccountAvatar name={displayName} seed={account.id} size={40} />
+          </span>
+          <div className={cn('min-w-0 flex-1', !account.enabled && 'opacity-50')}>
+            <h3 className="truncate text-[14px] font-semibold text-foreground select-text" title={displayName}>
+              {displayName}
             </h3>
-            <PlanBadge planType={account.chatgptPlanType} accountType={account.accountType} />
-            {!account.enabled && (
-              <span className="shrink-0 rounded-full bg-[var(--button-fill)] px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
-                已禁用
-              </span>
-            )}
-            {!isApiKey && (
-              <ActionTooltip label="查看重置卡详情">
-                <button
-                  type="button"
-                  onClick={() => onShowReset(account)}
-                  className="button-neutral shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  重置{account.resetCredits ? ` ×${account.resetCredits.availableCount}` : ''}
+            <div className="mt-[5px] flex flex-wrap items-center gap-1.5">
+              <PlanBadge planType={account.chatgptPlanType} accountType={account.accountType} />
+              <AuthBadge account={account} />
+              {!isApiKey && account.resetCredits && account.resetCredits.availableCount > 0 && (
+                <button type="button" onClick={() => onShowReset(account)} className="dp-chip cursor-pointer hover:text-foreground">
+                  重置卡 ×{account.resetCredits.availableCount}
                 </button>
-              </ActionTooltip>
-            )}
+              )}
+            </div>
           </div>
-
-          <div className="flex shrink-0 items-center gap-0.5">
-            <ActionTooltip label={!account.enabled ? '账号已禁用' : canSendTest ? isApiKey ? '发送 API 测试消息（按量计费）' : '额度窗口激活（发送测试消息并消耗额度）' : '该账号暂无可用认证'}>
-              <span className="inline-flex">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => onActivateWindow(account)}
-                  disabled={!canSendTest}
-                  aria-label={isApiKey ? '测试 API Key' : '额度窗口激活'}
-                >
-                  <Zap size={13.5} />
-                </Button>
-              </span>
-            </ActionTooltip>
-            {!isApiKey && (
-              <ActionTooltip label={!account.enabled ? '账号已禁用' : account.canRefreshUsage ? (isUsageRefreshing ? '正在刷新额度…' : '刷新额度') : '该账号暂无可用认证'}>
-                <span className="inline-flex">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => onRefreshUsage(account.id)}
-                    disabled={!account.enabled || !account.canRefreshUsage || isUsageRefreshing}
-                    aria-label="刷新额度"
-                  >
-                    <RefreshCw size={13.5} className={isUsageRefreshing ? 'animate-spin' : ''} />
-                  </Button>
-                </span>
-              </ActionTooltip>
-            )}
-            <ActionTooltip label={enabledLabel}>
-              <span className="inline-flex">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={isSavingEnabled || isUsageRefreshing}
-                  aria-label={account.enabled ? '禁用账号' : '启用账号'}
-                  onClick={() => void handleToggleEnabled()}
-                >
-                  {isSavingEnabled ? (
-                    <LoaderCircle size={13.5} className="animate-spin" />
-                  ) : account.enabled ? (
-                    <PowerOff size={13.5} />
-                  ) : (
-                    <Power size={13.5} />
-                  )}
-                </Button>
-              </span>
-            </ActionTooltip>
-            <ActionTooltip label="编辑账号配置">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => onEdit(account)}
-                aria-label="编辑账号"
-              >
-                <PenLine size={13.5} />
-              </Button>
-            </ActionTooltip>
-            <ActionTooltip label="删除账号">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => onDelete(account.id)}
-                aria-label="删除账号"
-                className="hover:bg-destructive/10 hover:text-destructive"
-              >
-                <Trash2 size={13.5} />
-              </Button>
-            </ActionTooltip>
-          </div>
+          {isActive ? (
+            <span className="dp-chip shrink-0" data-tone="success">使用中</span>
+          ) : !account.enabled ? (
+            <span className="dp-chip shrink-0">已禁用</span>
+          ) : canSwitch ? (
+            <button type="button" className="dp-pill h-[30px] shrink-0 px-3 text-[12.5px]" onClick={() => onSwitch?.(account)}>
+              切换
+            </button>
+          ) : null}
         </div>
 
-        <div className={cn('mb-3', !account.enabled && 'opacity-50')}>
+        <div className={cn('mt-auto pt-5', !account.enabled && 'opacity-50')}>
           {isApiKey ? (
-            <div className="flex min-h-[62px] items-center justify-between gap-3 rounded-[10px] bg-muted/65 px-3.5 py-3 dark:bg-white/[0.04]">
-              <div>
-                <p className="text-label font-medium text-foreground">官方 API · 按量计费</p>
-                <p className="mt-0.5 text-caption text-[var(--label)]">使用 OpenAI Platform 账户额度</p>
-              </div>
-              <code className="shrink-0 text-caption text-muted-foreground">{maskApiKey(getAccountApiKey(account))}</code>
+            <div>
+              <div className="text-[12.5px] text-muted-foreground">官方 API · 按量计费</div>
+              <code className="dp-num mt-1 block text-[20px] font-semibold text-foreground">{maskApiKey(getAccountApiKey(account))}</code>
             </div>
           ) : usageWindows.length > 0 ? (
-            <div className={`grid grid-cols-1 gap-2.5 ${usageWindows.length > 1 ? '@min-[360px]/card:grid-cols-2' : ''}`}>
-              {usageWindows.map(({ window, kind }) => (
-                <CompactUsageMeter key={kind} window={window} kind={kind} />
-              ))}
-            </div>
+            usageWindows.map(({ window, kind }, index) => (
+              <UsageBar key={kind} window={window} kind={kind} first={index === 0} />
+            ))
           ) : (
-            <div className="flex min-h-[62px] items-center gap-3 rounded-[10px] bg-muted/65 px-3.5 py-3 dark:bg-white/[0.04]">
-              <div className="grid size-7 shrink-0 place-items-center rounded-[7px] bg-[var(--button-fill)] text-muted-foreground">
-                <ChartLine size={13} />
-              </div>
+            <div className="flex items-center gap-2.5 rounded-[14px] bg-[var(--kv-fill)] px-3.5 py-3">
+              <ChartLine size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
               <div className="min-w-0">
-                <p className="text-label font-medium text-foreground">
+                <p className="text-[12.5px] font-medium text-foreground">
                   {account.canRefreshUsage ? '尚未同步额度' : '暂无可用认证，无法同步额度'}
                 </p>
-                <p className="mt-0.5 truncate text-caption text-[var(--label)]">
+                <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
                   {!account.enabled
                     ? '账号已禁用，启用后可刷新额度'
                     : account.canRefreshUsage
@@ -267,24 +188,56 @@ const AccountCard: React.FC<AccountCardProps> = ({
         </div>
       </div>
 
-      <div className="mt-auto flex items-center justify-between gap-3 border-t border-[var(--hairline-divider)] px-[18px] py-2.5">
-        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-          {account.notes ? (
-            <>
-              <FileText size={11} className="shrink-0 text-[var(--label)]" aria-hidden="true" />
-              <p className={cn('truncate text-caption text-muted-foreground', !account.enabled && 'opacity-50')}>
-                {account.notes}
-              </p>
-            </>
-          ) : isActive ? (
-            <span className="text-caption font-medium text-foreground">当前使用中</span>
-          ) : null}
-        </div>
-        <span className="shrink-0 text-caption text-[var(--label)] tabular-nums">
-          {account.usage
-            ? formatUsageSyncedAt(account.usage.syncedAt)
-            : `更新于 ${new Date(account.updatedAt).toLocaleDateString()}`}
+      <div className="flex items-center justify-between gap-2 border-t border-[var(--card-line)] px-4 py-1.5">
+        <span className={cn('min-w-0 truncate pl-1.5 text-[11.5px] text-[var(--text-3)]', !account.enabled && 'opacity-50')} title={account.notes || undefined}>
+          {account.notes
+            ? account.notes
+            : account.usage
+              ? formatUsageSyncedAt(account.usage.syncedAt)
+              : `更新于 ${new Date(account.updatedAt).toLocaleDateString()}`}
         </span>
+        <div className="flex shrink-0 items-center">
+          <ActionTooltip label={!account.enabled ? '账号已禁用' : canSendTest ? isApiKey ? '发送 API 测试消息（按量计费）' : '额度窗口激活（发送测试消息并消耗额度）' : '该账号暂无可用认证'}>
+            <span className="inline-flex">
+              <Button variant="ghost" size="icon-sm" onClick={() => onActivateWindow(account)} disabled={!canSendTest} aria-label={isApiKey ? '测试 API Key' : '额度窗口激活'}>
+                <Zap size={13.5} />
+              </Button>
+            </span>
+          </ActionTooltip>
+          {!isApiKey && (
+            <ActionTooltip label={!account.enabled ? '账号已禁用' : account.canRefreshUsage ? (isUsageRefreshing ? '正在刷新额度…' : '刷新额度') : '该账号暂无可用认证'}>
+              <span className="inline-flex">
+                <Button variant="ghost" size="icon-sm" onClick={() => onRefreshUsage(account.id)} disabled={!account.enabled || !account.canRefreshUsage || isUsageRefreshing} aria-label="刷新额度">
+                  <RefreshCw size={13.5} className={isUsageRefreshing ? 'animate-spin' : ''} />
+                </Button>
+              </span>
+            </ActionTooltip>
+          )}
+          {!isApiKey && (
+            <ActionTooltip label="查看重置卡详情">
+              <Button variant="ghost" size="icon-sm" onClick={() => onShowReset(account)} aria-label="查看重置卡详情">
+                <Ticket size={13.5} />
+              </Button>
+            </ActionTooltip>
+          )}
+          <ActionTooltip label={enabledLabel}>
+            <span className="inline-flex">
+              <Button type="button" variant="ghost" size="icon-sm" disabled={isSavingEnabled || isUsageRefreshing} aria-label={account.enabled ? '禁用账号' : '启用账号'} onClick={() => void handleToggleEnabled()}>
+                {isSavingEnabled ? <LoaderCircle size={13.5} className="animate-spin" /> : account.enabled ? <PowerOff size={13.5} /> : <Power size={13.5} />}
+              </Button>
+            </span>
+          </ActionTooltip>
+          <ActionTooltip label="编辑账号配置">
+            <Button variant="ghost" size="icon-sm" onClick={() => onEdit(account)} aria-label="编辑账号">
+              <PenLine size={13.5} />
+            </Button>
+          </ActionTooltip>
+          <ActionTooltip label="删除账号">
+            <Button variant="ghost" size="icon-sm" onClick={() => onDelete(account.id)} aria-label="删除账号" className="hover:bg-destructive/10 hover:text-destructive">
+              <Trash2 size={13.5} />
+            </Button>
+          </ActionTooltip>
+        </div>
       </div>
     </div>
   );

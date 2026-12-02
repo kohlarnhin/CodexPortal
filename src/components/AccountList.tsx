@@ -14,25 +14,10 @@ import { Account, AccountFormData, AccountUsage, SaveApiKeyAccountParams, SaveRt
 import { isApiKeyAccount } from '../utils/accountAuth';
 import { getDisplayedEmail } from '../utils/accountEmail';
 import { AccountSortField, DEFAULT_SORT_DIRECTIONS, readAccountSort, saveAccountSort, sortAccounts } from '../utils/accountSort';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, FileInput, LoaderCircle, Plus, User } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, FileInput, LoaderCircle, Plus, Search, Timer, User } from 'lucide-react';
+import SwitchConfirmModal from './SwitchConfirmModal';
+import { useSmartSchedule } from '../hooks/useSmartSchedule';
 import { errorMessage, toast } from './ui/toast';
-
-const PLAN_FILTER_LABELS: Record<string, string> = {
-  team: 'Team',
-  business: 'Business',
-  enterprise: 'Enterprise',
-  pro: 'Pro',
-  plus: 'Plus',
-  free: 'Free',
-  edu: 'Edu',
-};
-
-const filterChipClass = (active: boolean) =>
-  `inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors cursor-pointer ${
-    active
-      ? 'button-glass text-foreground'
-      : 'border border-transparent bg-[var(--track)] text-muted-foreground hover:text-foreground'
-  }`;
 
 interface AccountListProps {
   isEmailMaskingEnabled: boolean;
@@ -58,35 +43,33 @@ const AccountList: React.FC<AccountListProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [activationAccountId, setActivationAccountId] = useState<string | null>(null);
   const [resetAccount, setResetAccount] = useState<Account | null>(null);
-  const [planFilter, setPlanFilter] = useState<string | null>(null);
-  const [authFilter, setAuthFilter] = useState<Account['authMethod'] | 'all'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
+  const [category, setCategory] = useState<'all' | 'subscription' | 'api' | 'disabled'>('all');
+  const [query, setQuery] = useState('');
+  const [switchTarget, setSwitchTarget] = useState<Account | null>(null);
+  const smartSchedule = useSmartSchedule();
   const [sort, setSort] = useState(readAccountSort);
   const [isImporting, setIsImporting] = useState(false);
   const activationAccount = accounts.find((account) => account.id === activationAccountId);
 
-  const eligibleAccounts = useMemo(() => accounts.filter(account =>
-    (authFilter === 'all' || account.authMethod === authFilter)
-      && (statusFilter === 'all' || account.enabled === (statusFilter === 'enabled')),
-  ), [accounts, authFilter, statusFilter]);
+  const categoryCounts = useMemo(() => ({
+    all: accounts.length,
+    subscription: accounts.filter(account => !isApiKeyAccount(account)).length,
+    api: accounts.filter(account => isApiKeyAccount(account)).length,
+    disabled: accounts.filter(account => !account.enabled).length,
+  }), [accounts]);
 
-  const planCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const account of eligibleAccounts) {
-      if (isApiKeyAccount(account)) continue;
-      const plan = (account.chatgptPlanType || '').toLowerCase();
-      if (plan) counts[plan] = (counts[plan] || 0) + 1;
-    }
-    if (planFilter && counts[planFilter] === undefined) counts[planFilter] = 0;
-    return counts;
-  }, [eligibleAccounts, planFilter]);
-
-  const filteredAccounts = useMemo(
-    () => sortAccounts(planFilter
-      ? eligibleAccounts.filter(account => !isApiKeyAccount(account) && (account.chatgptPlanType || '').toLowerCase() === planFilter)
-      : eligibleAccounts, sort),
-    [eligibleAccounts, planFilter, sort],
-  );
+  const filteredAccounts = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    return sortAccounts(accounts.filter(account => {
+      if (category === 'subscription' && isApiKeyAccount(account)) return false;
+      if (category === 'api' && !isApiKeyAccount(account)) return false;
+      if (category === 'disabled' && account.enabled) return false;
+      if (!keyword) return true;
+      const shown = getDisplayedEmail(account.name, isEmailMaskingEnabled).toLowerCase();
+      return shown.includes(keyword) || (account.notes || '').toLowerCase().includes(keyword)
+        || (!isEmailMaskingEnabled && account.name.toLowerCase().includes(keyword));
+    }), sort);
+  }, [accounts, category, query, sort, isEmailMaskingEnabled]);
 
   useEffect(() => { saveAccountSort(sort); }, [sort]);
 
@@ -190,117 +173,71 @@ const AccountList: React.FC<AccountListProps> = ({
       <PageHeader
         className="relative z-10"
         title="账号管理"
-        badge={
-          <SchedulePreview
-            accounts={accounts}
-            isEmailMaskingEnabled={isEmailMaskingEnabled}
-            className="max-w-[340px]"
-          />
-        }
         actions={
-          <Button onClick={handleAdd} size="sm">
-            <Plus size={14} />
-            添加账号
-          </Button>
+          <>
+            {accounts.length > 0 && (
+              <label className="dp-pill w-[220px] cursor-text justify-start text-[var(--text-3)]">
+                <Search size={14} strokeWidth={2} aria-hidden="true" />
+                <input
+                  value={query}
+                  onChange={event => setQuery(event.target.value)}
+                  placeholder="搜索邮箱或备注"
+                  aria-label="搜索邮箱或备注"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-[var(--text-3)]"
+                />
+              </label>
+            )}
+            <button type="button" className="dp-pill" data-variant="glass" onClick={handleAdd}>
+              <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+              添加账号
+            </button>
+          </>
         }
       />
 
       {accounts.length > 0 && (
-        <div className="relative z-20 mb-3.5 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2.5 px-[var(--workspace-inset-inline)]">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPlanFilter(null)}
-              aria-pressed={planFilter === null}
-              className={filterChipClass(planFilter === null)}
-            >
-              <Check size={12} strokeWidth={2.6} aria-hidden="true" className={`-ml-0.5 ${planFilter === null ? '' : 'opacity-0'}`} />
-              全部
-              <span className="opacity-65 tabular-nums">{eligibleAccounts.length}</span>
-            </button>
-            {Object.keys(planCounts)
-              .sort()
-              .map(plan => {
-                const label = PLAN_FILTER_LABELS[plan] || plan;
-                return (
-                  <button
-                    key={plan}
-                    type="button"
-                    onClick={() => setPlanFilter(planFilter === plan ? null : plan)}
-                    aria-pressed={planFilter === plan}
-                    className={filterChipClass(planFilter === plan)}
-                  >
-                    <Check size={12} strokeWidth={2.6} aria-hidden="true" className={`-ml-0.5 ${planFilter === plan ? '' : 'opacity-0'}`} />
-                    {label}
-                    <span className="opacity-65 tabular-nums">{planCounts[plan]}</span>
-                  </button>
-                );
-              })}
+        <div className="relative z-20 mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3 px-[var(--workspace-inset-inline)]">
+          <div className="dp-seg" role="group" aria-label="账号分类">
+            {([
+              ['all', '全部'],
+              ['subscription', '订阅'],
+              ['api', 'API Key'],
+              ['disabled', '已禁用'],
+            ] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={category === value} onClick={() => setCategory(value)}>
+                {label} <span className="dp-num">{categoryCounts[value]}</span>
+              </button>
+            ))}
           </div>
-
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2.5 gap-y-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-caption text-[var(--label)]">认证</span>
-              <Select
-                value={authFilter}
-                onChange={value => setAuthFilter(value as typeof authFilter)}
-                align="right"
-                className="w-[104px]"
-                options={[
-                  { value: 'all', label: '全部认证' },
-                  { value: 'api_key', label: 'API Key' },
-                  { value: 'pat', label: 'PAT' },
-                  { value: 'oauth', label: 'OAuth' },
-                ]}
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-caption text-[var(--label)]">状态</span>
-              <Select
-                value={statusFilter}
-                onChange={value => setStatusFilter(value as typeof statusFilter)}
-                align="right"
-                className="w-[96px]"
-                options={[
-                  { value: 'all', label: '全部状态' },
-                  { value: 'enabled', label: '已启用' },
-                  { value: 'disabled', label: '已禁用' },
-                ]}
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-caption text-[var(--label)]">排序</span>
-              <Select
-                value={sort.field}
-                onChange={value => {
-                  const field = value as AccountSortField;
-                  setSort({ field, direction: DEFAULT_SORT_DIRECTIONS[field] });
-                }}
-                align="right"
-                className="w-[104px]"
-                options={[
-                  { value: 'default', label: '默认' },
-                  { value: 'remaining', label: '剩余额度' },
-                  { value: 'reset', label: '重置时间' },
-                  { value: 'name', label: '名称' },
-                  { value: 'created', label: '添加时间' },
-                ]}
-              />
-              {sort.field !== 'default' && (
-                <ActionTooltip label={sort.direction === 'asc' ? '升序，点击改为降序' : '降序，点击改为升序'}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    className="size-9"
-                    aria-label={sort.direction === 'asc' ? '改为降序' : '改为升序'}
-                    onClick={() => setSort(current => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}
-                  >
-                    {sort.direction === 'asc' ? <ArrowUpNarrowWide size={14} /> : <ArrowDownWideNarrow size={14} />}
-                  </Button>
-                </ActionTooltip>
-              )}
-            </div>
+          <div className="flex items-center gap-2">
+            <Select
+              value={sort.field}
+              onChange={value => {
+                const field = value as AccountSortField;
+                setSort({ field, direction: DEFAULT_SORT_DIRECTIONS[field] });
+              }}
+              align="right"
+              className="w-[132px]"
+              options={[
+                { value: 'default', label: '默认排序' },
+                { value: 'remaining', label: '按剩余额度' },
+                { value: 'reset', label: '按重置时间' },
+                { value: 'name', label: '按名称' },
+                { value: 'created', label: '按添加时间' },
+              ]}
+            />
+            {sort.field !== 'default' && (
+              <ActionTooltip label={sort.direction === 'asc' ? '升序，点击改为降序' : '降序，点击改为升序'}>
+                <button
+                  type="button"
+                  className="dp-pill w-[34px] px-0"
+                  aria-label={sort.direction === 'asc' ? '改为降序' : '改为升序'}
+                  onClick={() => setSort(current => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}
+                >
+                  {sort.direction === 'asc' ? <ArrowUpNarrowWide size={14} /> : <ArrowDownWideNarrow size={14} />}
+                </button>
+              </ActionTooltip>
+            )}
           </div>
         </div>
       )}
@@ -336,7 +273,7 @@ const AccountList: React.FC<AccountListProps> = ({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => { setPlanFilter(null); setAuthFilter('all'); setStatusFilter('all'); }}
+              onClick={() => { setCategory('all'); setQuery(''); }}
             >
               查看全部账号
             </Button>
@@ -344,7 +281,7 @@ const AccountList: React.FC<AccountListProps> = ({
         </div>
       ) : (
         <div className="page-scroll">
-          <div className="grid grid-cols-1 @min-[820px]/page:grid-cols-2 gap-3.5 pb-1">
+          <div className="grid grid-cols-1 gap-4 pb-1 @min-[640px]/page:grid-cols-2 @min-[1000px]/page:grid-cols-3">
             {filteredAccounts.map((account) => (
               <div key={account.id} className="min-w-0">
                 <AccountCard
@@ -358,12 +295,28 @@ const AccountList: React.FC<AccountListProps> = ({
                   onActivateWindow={(target) => setActivationAccountId(target.id)}
                   onShowReset={(target) => setResetAccount(target)}
                   isUsageRefreshing={account.canRefreshUsage && isUsageRefreshing(account.id)}
+                  onSwitch={smartSchedule.enabled === false ? setSwitchTarget : undefined}
                 />
               </div>
             ))}
           </div>
+          <div className="mt-[18px] mb-1 flex items-center gap-2.5 rounded-[18px] border border-[var(--pill-line)] px-[18px] py-3.5">
+            <Timer size={16} strokeWidth={2} className="shrink-0 text-[#6366F1]" aria-hidden="true" />
+            <SchedulePreview accounts={accounts} isEmailMaskingEnabled={isEmailMaskingEnabled} className="flex-1 text-[13px]" />
+            <span className="shrink-0 text-[12.5px] text-[var(--text-3)]">
+              {smartSchedule.enabled === false ? '智能调度已关闭 · 可手动切换' : '智能调度已开启'}
+            </span>
+          </div>
         </div>
       )}
+
+      <SwitchConfirmModal
+        target={switchTarget}
+        current={accounts.find(account => account.id === activeAccountId) ?? null}
+        isEmailMaskingEnabled={isEmailMaskingEnabled}
+        onClose={() => setSwitchTarget(null)}
+        onSwitched={() => void refresh(false)}
+      />
 
       <AccountModal
         isOpen={isModalOpen}

@@ -3,8 +3,7 @@ import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { useLogs } from '../hooks/useLogs';
 import { LOG_DISPLAY_LIMIT, type LogEntry, type LogLevel } from '../types/log';
 import ToggleSwitch from './ToggleSwitch';
-import SegmentedControl from './SegmentedControl';
-import Button from './ui/button';
+import { cn } from '../lib/utils';
 import PageHeader from './ui/page-header';
 import { FolderOpen } from 'lucide-react';
 
@@ -22,10 +21,10 @@ const FULL_TIME_FORMAT = new Intl.DateTimeFormat('zh-CN', {
   hour12: false,
 });
 
-const LEVEL_META: Record<LogLevel, { label: string; textClass: string }> = {
-  info: { label: 'INFO', textClass: 'text-[#d1d1d6]' },
-  warn: { label: 'WARN', textClass: 'text-[#ffd60a]' },
-  error: { label: 'ERR ', textClass: 'text-[#ff453a] font-semibold' },
+const LEVEL_META: Record<LogLevel, { label: string; color: string }> = {
+  info: { label: 'INFO', color: '#10B981' },
+  warn: { label: 'WARN', color: '#F59E0B' },
+  error: { label: 'ERROR', color: '#E11D48' },
 };
 
 type LogFilter = 'all' | 'problems' | 'error';
@@ -43,21 +42,16 @@ function formatFullTime(timestamp: string) {
 const LogRow = memo(function LogRow({ entry }: { entry: LogEntry }) {
   const meta = LEVEL_META[entry.level];
   return (
-    <li className="flex items-baseline gap-2.5 rounded-[6px] px-1.5 py-0.5 hover:bg-white/[0.04]">
-      <time
-        dateTime={entry.timestamp}
-        title={formatFullTime(entry.timestamp)}
-        className="shrink-0 text-[11px] text-[#8e8e93] tabular-nums"
-      >
+    <li className={cn('flex min-h-[52px] items-center gap-3.5 border-t border-[var(--card-line)] px-[22px] py-2 first:border-t-0', entry.level === 'error' && 'bg-[var(--log-error-row)]')}>
+      <time dateTime={entry.timestamp} title={formatFullTime(entry.timestamp)} className="shrink-0 font-mono text-[12.5px] text-[var(--text-3)] tabular-nums">
         {formatTime(entry.timestamp)}
       </time>
-      <span className="shrink-0 text-[11px] text-[#a1a1a6] max-w-[110px] truncate" title={entry.source}>
-        [{entry.source}]
+      <span className="flex w-[62px] shrink-0 items-center gap-1.5 text-[11px] font-semibold" style={{ color: meta.color }}>
+        <i className="size-[7px] shrink-0 rounded-full" style={{ background: meta.color }} aria-hidden="true" />
+        {meta.label}
       </span>
-      <span className={`min-w-0 flex-1 whitespace-pre-wrap break-words ${meta.textClass}`}>
-        {entry.level !== 'info' && <span className="mr-1.5 text-[11px]">{meta.label.trim()}</span>}
-        {entry.message}
-      </span>
+      <span className="dp-chip w-[72px] shrink-0 justify-center truncate" title={entry.source}>{entry.source}</span>
+      <span className="min-w-0 flex-1 text-[13px] whitespace-pre-wrap break-words text-foreground/90 select-text">{entry.message}</span>
     </li>
   );
 });
@@ -105,107 +99,104 @@ export default function LogsPage() {
   return (
     <div className="page-layout">
       <PageHeader
-        title="日志"
-        badge={
-          <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground tabular-nums">
-            <span
-              className="bento-status-dot"
-              data-tone={isLive ? 'running' : 'idle'}
-              aria-hidden="true"
-            />
-            {isLoading ? '正在连接' : isLive ? '实时日志' : '连接中断'} · {entries.length} / {LOG_DISPLAY_LIMIT} 条
-          </span>
-        }
+        parent="实时日志"
+        title={`最新 ${LOG_DISPLAY_LIMIT} 条`}
         actions={
           <>
-            <div className="flex items-center gap-2 text-label text-muted-foreground mr-1">
-              <span>自动滚动</span>
-              <ToggleSwitch
-                size="sm"
-                checked={isFollowing}
-                label="自动滚动到最新日志"
-                onToggle={() => setIsFollowing(current => !current)}
-              />
+            <div className="dp-seg" role="group" aria-label="过滤日志级别">
+              {([['all', '全部'], ['problems', '警告'], ['error', '错误']] as const).map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
+              ))}
             </div>
-            <Button variant="outline" size="sm" disabled={!filePath} onClick={() => void revealLogFile()}>
-              <FolderOpen size={13.5} aria-hidden="true" />
-              日志文件位置
-            </Button>
+            <button type="button" className="dp-pill" disabled={!filePath} onClick={() => void revealLogFile()}>
+              <FolderOpen size={14} strokeWidth={2} aria-hidden="true" />
+              打开日志文件
+            </button>
           </>
         }
       />
 
       <div className="page-body gap-3">
         {error && (
-          <div role="alert" className="bento-card flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-label text-destructive">
+          <div role="alert" className="bento-tip shrink-0 items-center justify-between" data-tone="warning">
             <span className="min-w-0 break-words">{error}</span>
-            <Button variant="outline" size="sm" onClick={reconnect}>重新连接</Button>
+            <button type="button" className="dp-pill h-7 px-3 text-[12px]" onClick={reconnect}>重新连接</button>
           </div>
         )}
         {(fileError || openError) && (
-          <div role="alert" className="bento-card shrink-0 px-4 py-2.5 text-label text-warning break-words">
+          <div role="alert" className="bento-tip shrink-0 break-words" data-tone="warning">
             {fileError ? `日志文件不可用：${fileError}。当前日志仍会实时显示。` : openError}
           </div>
         )}
 
-        {/* Bento 深色控制台输出面板 */}
-        <section className="bento-console flex-1">
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-2.5 border-b border-white/[0.08]">
-            <SegmentedControl<LogFilter>
-              size="sm"
-              label="过滤日志级别"
-              value={filter}
-              onChange={setFilter}
-              options={[
-                { id: 'all', label: '全部' },
-                { id: 'problems', label: '仅问题' },
-                { id: 'error', label: '仅错误' },
-              ]}
-            />
-            <div className="flex items-center gap-3 font-mono text-[11.5px] tabular-nums">
-              {counts.errors > 0 && <span className="font-semibold text-[#ff453a]">{counts.errors} 条错误</span>}
-              <span className={counts.warnings > 0 ? 'text-[#ffd60a]' : 'text-[#8e8e93]'}>
-                {counts.warnings} 条警告
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-[18px] @min-[900px]/page:grid-cols-[minmax(0,1fr)_300px]">
+          <section className="dp-card flex min-h-0 flex-col py-2">
+            <div
+              ref={scrollRef}
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain [contain:layout_style]"
+              onScroll={(event) => {
+                if (!isFollowing) return;
+                const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+                if (scrollHeight - scrollTop - clientHeight > 40) setIsFollowing(false);
+              }}
+              role="log"
+              aria-label="应用实时日志"
+              aria-live="polite"
+              aria-relevant="additions"
+              aria-busy={isLoading}
+              tabIndex={0}
+            >
+              {filteredEntries.length === 0 ? (
+                <p className="px-[22px] pt-4 text-[13px] text-muted-foreground">
+                  {entries.length > 0 ? '没有符合当前筛选条件的日志' : isLoading ? '正在读取最近日志…' : '暂无日志，新日志产生后会实时显示在这里'}
+                </p>
+              ) : (
+                <ol>
+                  {filteredEntries.map(entry => <LogRow key={entry.sequence} entry={entry} />)}
+                </ol>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2 border-t border-[var(--card-line)] px-[22px] pt-3.5 pb-1.5 text-[12.5px] text-[var(--text-3)]">
+              <span className="bento-status-dot" data-tone={isFollowing ? 'success' : undefined} aria-hidden="true" />
+              {isFollowing ? '自动滚动中' : '已暂停自动滚动'}
+              <span className="ml-auto">
+                <ToggleSwitch size="sm" checked={isFollowing} label="自动滚动到最新日志" onToggle={() => setIsFollowing(current => !current)} />
               </span>
             </div>
-          </div>
+          </section>
 
-          <div
-            ref={scrollRef}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain [contain:layout_style] px-4 py-2.5 font-mono text-[12px] leading-[22px] select-text"
-            onScroll={(event) => {
-              if (!isFollowing) return;
-              const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-              if (scrollHeight - scrollTop - clientHeight > 40) setIsFollowing(false);
-            }}
-            role="log"
-            aria-label="应用实时日志"
-            aria-live="polite"
-            aria-relevant="additions"
-            aria-busy={isLoading}
-            tabIndex={0}
-          >
-            {filteredEntries.length === 0 ? (
-              <p className="pt-2 text-[#8e8e93]">
-                {entries.length > 0
-                  ? '没有符合当前筛选条件的日志'
-                  : isLoading
-                    ? '正在读取最近日志…'
-                    : '暂无日志，新日志产生后会实时显示在这里'}
-              </p>
-            ) : (
-              <ol className="space-y-0.5">
-                {filteredEntries.map(entry => (
-                  <LogRow key={entry.sequence} entry={entry} />
+          <div className="flex flex-col gap-[18px]">
+            <section className="dp-card p-[22px]" aria-label="连接">
+              <div className="text-[15px] font-semibold text-foreground">连接</div>
+              <div className="dp-kv mt-3.5">
+                <div>
+                  <span>实时推送</span>
+                  <span className="dp-chip" data-tone={isLive ? 'success' : 'warning'}>{isLoading ? '连接中' : isLive ? '已连接' : '已中断'}</span>
+                </div>
+                <div>
+                  <span>日志文件</span>
+                  <span className="dp-chip" data-tone={fileError ? 'warning' : filePath ? 'success' : undefined}>{fileError ? '不可用' : filePath ? '写入中' : '—'}</span>
+                </div>
+              </div>
+            </section>
+            <section className="dp-card p-[22px]" aria-label="统计">
+              <div className="text-[15px] font-semibold text-foreground">最近 {entries.length} 条</div>
+              <div className="mt-3.5 grid grid-cols-3 text-center">
+                {([
+                  [entries.length - counts.warnings - counts.errors, '信息', 'var(--foreground)'],
+                  [counts.warnings, '警告', '#D97706'],
+                  [counts.errors, '错误', '#E11D48'],
+                ] as const).map(([value, label, color]) => (
+                  <div key={label}>
+                    <div className="dp-num text-[26px] font-semibold" style={{ color }}>{value}</div>
+                    <div className="mt-0.5 text-[12px] text-muted-foreground">{label}</div>
+                  </div>
                 ))}
-              </ol>
-            )}
+              </div>
+              <p className="mt-3.5 text-[11.5px] leading-relaxed text-[var(--text-3)]">窗口保留最新 {LOG_DISPLAY_LIMIT} 条；历史日志持续写入本地日志文件。</p>
+            </section>
           </div>
-
-          <div className="shrink-0 border-t border-white/[0.08] px-4 py-2 text-[11px] text-[#8e8e93]">
-            窗口保留最新 {LOG_DISPLAY_LIMIT} 条；历史日志持续写入本地日志文件。
-          </div>
-        </section>
+        </div>
       </div>
     </div>
   );

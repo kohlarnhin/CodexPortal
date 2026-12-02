@@ -1,18 +1,17 @@
 import { memo, useCallback, useEffect, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import {
-  ChartNoAxesColumnIncreasing,
-  FileText,
-  Info,
-  LayoutDashboard,
-  MessageSquare,
+  ChartColumn,
+  Gauge,
+  MessageSquareText,
   Plug,
+  ScrollText,
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Terminal,
   Users,
-  WandSparkles,
   type LucideIcon,
 } from 'lucide-react';
 import AccountList from './components/AccountList';
@@ -63,32 +62,37 @@ interface NavItem {
   icon: LucideIcon;
 }
 
+// 设计稿 v11：分组之间留白、不显示分组标题。「关于」从侧栏底部版本行进入。
 const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: '账号',
     items: [
-      { id: 'dashboard', label: '当前账号', icon: LayoutDashboard },
+      { id: 'dashboard', label: '当前账号', icon: Gauge },
       { id: 'accounts', label: '账号管理', icon: Users },
+    ],
+  },
+  {
+    label: '数据',
+    items: [
+      { id: 'sessions', label: '会话', icon: MessageSquareText },
+      { id: 'token-usage', label: 'Token 用量', icon: ChartColumn },
     ],
   },
   {
     label: 'Codex',
     items: [
-      { id: 'sessions', label: '会话管理', icon: MessageSquare },
-      { id: 'token-usage', label: 'Token 用量', icon: ChartNoAxesColumnIncreasing },
-      { id: 'settings', label: '配置管理', icon: Settings2 },
-      { id: 'mcp', label: 'MCP 配置', icon: Plug },
-      { id: 'skills', label: 'Skill 管理', icon: WandSparkles },
+      { id: 'settings', label: '配置', icon: SlidersHorizontal },
+      { id: 'mcp', label: 'MCP', icon: Plug },
+      { id: 'skills', label: 'Skill', icon: Sparkles },
       { id: 'codex-info', label: 'Codex 信息', icon: Terminal },
     ],
   },
   {
     label: '应用',
     items: [
-      { id: 'logs', label: '日志', icon: FileText },
-      { id: 'app-settings', label: '设置', icon: SlidersHorizontal },
+      { id: 'logs', label: '实时日志', icon: ScrollText },
       { id: 'permissions', label: '系统权限', icon: ShieldCheck },
-      { id: 'about', label: '关于', icon: Info },
+      { id: 'app-settings', label: '设置', icon: Settings2 },
     ],
   },
 ];
@@ -183,6 +187,9 @@ function App() {
             onToggleAutoLaunch={autostart.toggleAutostart}
             systemTray={systemTray}
             activationModel={activationModel}
+            appVersion={appVersion}
+            updateVersion={availableUpdate}
+            onOpenAbout={() => setActiveTab('about')}
           />
         );
       case 'logs':
@@ -199,85 +206,53 @@ function App() {
       <div className="bento-window cursor-default select-none font-sans text-foreground">
         {/* 左侧侧边栏 */}
         <aside className="bento-sidebar-panel text-sidebar-foreground" aria-label="主导航侧边栏">
-          {/* 顶部红绿灯拖拽区 + 品牌标题 */}
+          {/* 顶部红绿灯拖拽区 + 品牌 */}
           <header data-tauri-drag-region className="sidebar-titlebar">
             <div data-tauri-drag-region className="sidebar-chrome" />
-
-            <div data-tauri-drag-region className="mt-2.5 flex items-center gap-3 px-1">
-              <Logo className="size-8 shrink-0 rounded-[9px]" />
-              <div data-tauri-drag-region className="min-w-0 flex-1 leading-tight">
-                <div data-tauri-drag-region className="flex items-center gap-1.5">
-                  <h1
-                    data-tauri-drag-region
-                    className="truncate text-[15px] font-semibold tracking-[-0.015em] text-foreground select-none"
-                  >
-                    Codex Portal
-                  </h1>
-                  {appVersion && (
-                    <ActionTooltip
-                      side="bottom"
-                      label={availableUpdate ? `发现新版本 v${availableUpdate}，点击查看` : '查看版本与更新'}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('about')}
-                        className="button-neutral relative inline-flex h-[19px] shrink-0 cursor-pointer items-center gap-1 rounded-full px-1.5 font-mono text-[10.5px] leading-none text-muted-foreground transition-colors hover:text-foreground"
-                      >
-                        v{appVersion}
-                        {availableUpdate && (
-                          <span
-                            className="bento-status-dot"
-                            data-tone="error"
-                            aria-label="有新版本"
-                          />
-                        )}
-                      </button>
-                    </ActionTooltip>
-                  )}
-                </div>
-                <p data-tauri-drag-region className="mt-0.5 truncate text-[11.5px] text-[var(--label)] select-none">
-                  账号与配置管理
-                </p>
-              </div>
+            <div data-tauri-drag-region className="sidebar-brand">
+              <Logo className="size-[26px] shrink-0 rounded-[7px]" />
+              <h1
+                data-tauri-drag-region
+                className="truncate text-[16px] font-[650] tracking-[-0.01em] text-foreground select-none"
+              >
+                Codex Portal
+              </h1>
             </div>
           </header>
 
-          {/* 分组导航 */}
-          <nav className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 pt-1 pb-2.5" aria-label="主导航">
-            {NAV_GROUPS.map(group => (
-              <div key={group.label}>
-                <div className="sidebar-group-heading">{group.label}</div>
-                <ul className="space-y-0.5">
-                  {group.items.map(item => {
-                    const isActive = activeTab === item.id;
-                    return (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          data-no-press
-                          onClick={() => setActiveTab(item.id)}
-                          aria-current={isActive ? 'page' : undefined}
-                          data-selected={isActive || undefined}
-                          className={cn(
-                            'sidebar-nav-surface flex h-[38px] w-full cursor-pointer items-center gap-3 px-2.5 text-[14px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/25',
-                            isActive ? 'text-foreground' : 'text-foreground/80 hover:text-foreground',
-                          )}
-                        >
-                          <span className="sidebar-nav-icon" aria-hidden="true">
-                            <item.icon size={15} strokeWidth={1.9} />
-                          </span>
-                          <span className="truncate">{item.label}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
+          {/* 导航：分组间留白 */}
+          <nav className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-2.5" aria-label="主导航">
+            {NAV_GROUPS.map((group, index) => (
+              <ul key={group.label} aria-label={group.label} className={cn('space-y-0.5', index > 0 && 'mt-2.5')}>
+                {group.items.map(item => {
+                  const isActive = activeTab === item.id;
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        data-no-press
+                        onClick={() => setActiveTab(item.id)}
+                        aria-current={isActive ? 'page' : undefined}
+                        data-selected={isActive || undefined}
+                        className={cn(
+                          'sidebar-nav-surface flex w-full cursor-pointer items-center whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/25',
+                          !isActive && 'hover:text-foreground',
+                        )}
+                      >
+                        <span className="sidebar-nav-icon" aria-hidden="true">
+                          <item.icon size={17} strokeWidth={isActive ? 2 : 1.8} />
+                        </span>
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             ))}
           </nav>
 
-          {/* 底部当前账号速览 */}
-          <div className="shrink-0 px-4 pb-3.5 pt-2">
+          {/* 底部当前账号速览 + 版本 */}
+          <div className="shrink-0 px-3.5 pb-4 pt-2">
             <MemoSidebarAccountStatus
               isEmailMaskingEnabled={isEmailMaskingEnabled}
               usageRevision={usageScheduler.usageRevision}
@@ -285,6 +260,25 @@ function App() {
               onOpenDashboard={openDashboard}
               onOpenAccounts={openAccounts}
             />
+            <ActionTooltip side="top" label={availableUpdate ? `发现新版本 v${availableUpdate}，点击查看` : '查看版本与更新'}>
+              <button
+                type="button"
+                data-no-press
+                onClick={() => setActiveTab('about')}
+                aria-current={activeTab === 'about' ? 'page' : undefined}
+                className="mt-1 flex w-full cursor-pointer items-center justify-between rounded-[8px] px-1.5 pt-2.5 pb-1 text-[11.5px] text-[var(--text-3)] transition-colors hover:text-foreground"
+              >
+                <span className="font-mono">{appVersion ? `v${appVersion}` : '—'}</span>
+                {availableUpdate ? (
+                  <span className="inline-flex items-center gap-1.5 text-foreground">
+                    <span className="bento-status-dot" data-tone="error" aria-hidden="true" />
+                    新版本 v{availableUpdate}
+                  </span>
+                ) : (
+                  <span>{updater.status === 'checking' ? '检查中…' : updater.status === 'up-to-date' ? '已是最新' : '关于'}</span>
+                )}
+              </button>
+            </ActionTooltip>
           </div>
         </aside>
 

@@ -138,7 +138,7 @@ export default function Select({ value, onChange, options, className, disabled, 
         }}
         onKeyDown={handleKeyDown}
         className={cn(
-          'bento-field flex h-9 w-full min-w-0 cursor-pointer items-center justify-between gap-2 px-3 text-left text-body select-none disabled:cursor-not-allowed disabled:opacity-45',
+          'bento-field flex h-[34px] w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-[17px] border-[var(--pill-line)] px-3.5 text-left text-[13px] font-[550] select-none disabled:cursor-not-allowed disabled:opacity-45',
         )}
       >
         <span className="min-w-0 flex-1 truncate text-foreground leading-normal">{selectedOption?.label || value}</span>
