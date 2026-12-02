@@ -51,7 +51,7 @@ const LogRow = memo(function LogRow({ entry }: { entry: LogEntry }) {
         <i className="size-[7px] shrink-0 rounded-full" style={{ background: meta.color }} aria-hidden="true" />
         {meta.label}
       </span>
-      <span className="dp-chip w-[72px] shrink-0 justify-center truncate" title={entry.source}>{entry.source}</span>
+      <span className="dp-chip block min-w-[56px] max-w-[112px] shrink-0 truncate text-center" title={entry.source}>{entry.source}</span>
       <span className="min-w-0 flex-1 text-[13px] whitespace-pre-wrap break-words text-foreground/90 select-text">{entry.message}</span>
     </li>
   );
@@ -130,7 +130,7 @@ export default function LogsPage() {
           </div>
         )}
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-[18px] @min-[900px]/page:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-[18px] @min-[820px]/page:grid-cols-[minmax(0,1fr)_280px]">
           <section className="dp-card flex min-h-0 flex-col py-2">
             <div
               ref={scrollRef}
