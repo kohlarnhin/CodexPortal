@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/utils';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -35,21 +35,42 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
   onChange,
   className,
 }) => {
-  const [activePicker, setActivePicker] = useState<'start' | 'end' | null>(null);
-  const [viewYear, setViewYear] = useState(() => parseValue(startDate).getFullYear());
-  const [viewMonth, setViewMonth] = useState(() => parseValue(startDate).getMonth());
+  const [isOpen, setIsOpen] = useState(false);
+  // 第一次点击记下的锚点；为 null 表示还没开始新的选择。
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [hoverDate, setHoverDate] = useState<string | null>(null);
+  const [viewYear, setViewYear] = useState(() => parseValue(endDate).getFullYear());
+  const [viewMonth, setViewMonth] = useState(() => parseValue(endDate).getMonth());
 
-  const openPicker = (type: 'start' | 'end') => {
-    if (activePicker === type) {
-      setActivePicker(null);
+  const today = toDateStr(new Date());
+
+  const close = () => {
+    setIsOpen(false);
+    setAnchor(null);
+    setHoverDate(null);
+  };
+
+  const toggle = () => {
+    if (isOpen) {
+      close();
       return;
     }
-    const val = type === 'start' ? startDate : endDate;
-    const current = parseValue(val);
+    const current = parseValue(allDates ? today : endDate);
     setViewYear(current.getFullYear());
     setViewMonth(current.getMonth());
-    setActivePicker(type);
+    setAnchor(null);
+    setHoverDate(null);
+    setIsOpen(true);
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen]);
 
   const cells = useMemo(() => {
     const firstWeekday = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
@@ -80,63 +101,50 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
     }
   };
 
-  const isDisabled = (dateStr: string) => {
-    if (allDates) return false;
-    if (activePicker === 'start') return dateStr > endDate;
-    if (activePicker === 'end') return dateStr < startDate;
-    return false;
+  const pickDate = (dateStr: string) => {
+    if (anchor === null) {
+      setAnchor(dateStr);
+      return;
+    }
+    const [start, end] = anchor <= dateStr ? [anchor, dateStr] : [dateStr, anchor];
+    onChange(start, end);
+    close();
   };
 
-  const currentValue = activePicker === 'start' ? startDate : endDate;
+  // 正在选择时预览「锚点 ↔ 悬停日」，否则显示已生效的区间。
+  let rangeStart: string | null = null;
+  let rangeEnd: string | null = null;
+  if (anchor !== null) {
+    const other = hoverDate ?? anchor;
+    [rangeStart, rangeEnd] = anchor <= other ? [anchor, other] : [other, anchor];
+  } else if (!allDates) {
+    rangeStart = startDate;
+    rangeEnd = endDate;
+  }
+
+  const label = allDates
+    ? '全部日期'
+    : startDate === endDate
+      ? startDate
+      : `${startDate} — ${endDate}`;
 
   return (
     <div className={cn('relative inline-flex items-center', className)}>
-      <div
-        data-open={activePicker ? 'true' : undefined}
-        className="bento-field inline-flex h-8 items-center rounded-full px-3"
+      <button
+        type="button"
+        onClick={toggle}
+        data-open={isOpen ? 'true' : undefined}
+        title="选择日期范围"
+        className="bento-field flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] tabular-nums text-foreground transition-colors select-none hover:bg-[var(--hover)]"
       >
-        <Calendar size={12.5} className="mr-1.5 shrink-0 text-[var(--label)]" />
+        <Calendar size={12.5} className="shrink-0 text-[var(--label)]" />
+        {label}
+      </button>
 
-        <button
-          type="button"
-          onClick={() => openPicker('start')}
-          className={cn(
-            'inline-grid cursor-pointer rounded-full px-1.5 py-0.5 text-center text-[12px] tabular-nums transition-colors select-none',
-            activePicker === 'start'
-              ? 'bg-[var(--button-fill)] font-semibold text-foreground'
-              : 'text-foreground hover:bg-[var(--hover)]',
-          )}
-          title="选择起始日期"
-        >
-          <DateSlot>{allDates ? '不限起始' : startDate}</DateSlot>
-        </button>
-
-        <span className="px-1 text-caption font-medium text-[var(--label)] select-none">—</span>
-
-        <button
-          type="button"
-          onClick={() => openPicker('end')}
-          className={cn(
-            'inline-grid cursor-pointer rounded-full px-1.5 py-0.5 text-center text-[12px] tabular-nums transition-colors select-none',
-            activePicker === 'end'
-              ? 'bg-[var(--button-fill)] font-semibold text-foreground'
-              : 'text-foreground hover:bg-[var(--hover)]',
-          )}
-          title="选择结束日期"
-        >
-          <DateSlot>{allDates ? '不限结束' : endDate}</DateSlot>
-        </button>
-      </div>
-
-      {activePicker && (
+      {isOpen && (
         <>
-          <div className="fixed inset-0 z-[90]" onClick={() => setActivePicker(null)} />
-          <div
-            className={cn(
-              'bento-popup animate-fade-in absolute top-full z-[95] mt-1.5 w-[248px] p-3 select-none',
-              activePicker === 'end' ? 'right-0' : 'left-0',
-            )}
-          >
+          <div className="fixed inset-0 z-[90]" onClick={close} />
+          <div className="bento-popup animate-fade-in absolute left-0 top-full z-[95] mt-1.5 w-[248px] p-3 select-none">
             <div className="mb-2 flex items-center justify-between px-1">
               <button
                 type="button"
@@ -165,39 +173,33 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
               ))}
             </div>
 
-            <div className="grid grid-cols-7 gap-0.5">
+            <div className="grid grid-cols-7 gap-0.5" onMouseLeave={() => setHoverDate(null)}>
               {cells.map((dateStr, index) => {
                 if (dateStr === null) {
                   return <span key={`empty-${index}`} className="h-7" />;
                 }
-                const isSelected = !allDates && dateStr === currentValue;
-                const disabled = isDisabled(dateStr);
-                const inRange = !allDates && dateStr >= startDate && dateStr <= endDate;
+                const disabled = dateStr > today;
+                const isEdge = dateStr === rangeStart || dateStr === rangeEnd;
+                const inRange =
+                  rangeStart !== null && rangeEnd !== null && dateStr > rangeStart && dateStr < rangeEnd;
 
                 return (
                   <button
                     key={dateStr}
                     type="button"
                     disabled={disabled}
-                    onClick={() => {
-                      if (allDates) {
-                        onChange(dateStr, dateStr);
-                      } else if (activePicker === 'start') {
-                        onChange(dateStr, endDate);
-                      } else {
-                        onChange(startDate, dateStr);
-                      }
-                      setActivePicker(null);
-                    }}
+                    onMouseEnter={() => setHoverDate(dateStr)}
+                    onClick={() => pickDate(dateStr)}
                     className={cn(
                       'h-7 cursor-pointer rounded-full text-label tabular-nums transition-colors select-none',
-                      isSelected
-                        ? 'bg-primary font-semibold text-primary-foreground'
-                        : disabled
-                          ? 'cursor-not-allowed text-[var(--label)]/35'
+                      disabled
+                        ? 'cursor-not-allowed text-[var(--label)]/35'
+                        : isEdge
+                          ? 'bg-primary font-semibold text-primary-foreground'
                           : inRange
                             ? 'bg-[var(--button-fill)] text-foreground'
                             : 'text-foreground hover:bg-[var(--hover)]',
+                      dateStr === today && !isEdge && !disabled && 'font-semibold',
                     )}
                   >
                     {Number(dateStr.slice(8))}
@@ -205,6 +207,10 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
                 );
               })}
             </div>
+
+            <p className="mt-2 px-1 text-caption text-[var(--label)]">
+              {anchor === null ? '点选开始日期' : '再点选结束日期，点同一天即为单日'}
+            </p>
           </div>
         </>
       )}
