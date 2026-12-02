@@ -80,13 +80,13 @@ function SettingRow({ label, configKey, description, htmlFor, descriptionId, war
   return (
     <div className="dp-row min-h-[72px]">
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           {htmlFor ? (
-            <label htmlFor={htmlFor} className="dp-row-title">{label}</label>
+            <label htmlFor={htmlFor} className="dp-row-title shrink-0">{label}</label>
           ) : (
-            <span className="dp-row-title">{label}</span>
+            <span className="dp-row-title shrink-0">{label}</span>
           )}
-          <code className="font-mono text-[10.5px] text-[var(--text-3)]">{configKey}</code>
+          <code className="truncate font-mono text-caption text-muted-foreground" title={configKey}>{configKey}</code>
         </div>
         <p id={descriptionId} className="dp-row-desc leading-normal">{description}</p>
         {warning && (
@@ -96,7 +96,7 @@ function SettingRow({ label, configKey, description, htmlFor, descriptionId, war
           </p>
         )}
       </div>
-      <div className="flex w-[220px] shrink-0 justify-end">{children}</div>
+      <div className="flex min-w-0 shrink-0 basis-[clamp(112px,43%,220px)] justify-end">{children}</div>
     </div>
   );
 }
@@ -346,7 +346,7 @@ export default function Settings() {
         }
       />
 
-      <div className="page-scroll flex flex-col gap-[18px]">
+      <div className="page-scroll flex flex-col gap-[var(--workspace-gap)]">
         {error && (!draft?.raw || !hasLoadedFile) && (
           <div role="alert" className="bento-tip shrink-0" data-tone="warning">
             <CircleAlert size={15} className="mt-0.5 shrink-0 text-destructive" />
@@ -362,7 +362,7 @@ export default function Settings() {
         )}
 
         {activeTab === 'visual' && localConfig && (
-          <div className="grid shrink-0 grid-cols-1 items-start gap-[18px] @min-[520px]/page:grid-cols-[1.3fr_1fr]">
+          <div className="grid shrink-0 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] items-start gap-[var(--workspace-gap)]">
             <section className="dp-card" aria-label="模型">
               <div className="dp-card-head pb-1.5"><h3>模型</h3></div>
               <SettingRow
@@ -384,7 +384,7 @@ export default function Settings() {
                   }}
                   disabled={editingDisabled}
                   models={BUILTIN_MODELS}
-                  className="w-[220px]"
+                  className="w-full min-w-0"
                 />
               </SettingRow>
 
@@ -393,8 +393,9 @@ export default function Settings() {
                   value={localConfig.model_reasoning_effort || ''}
                   onChange={value => updateSetting('model_reasoning_effort', value)}
                   disabled={editingDisabled}
-                  className="w-[220px]"
+                  className="w-full min-w-0"
                   align="right"
+                  portal
                   options={REASONING_OPTIONS}
                 />
               </SettingRow>
@@ -404,8 +405,9 @@ export default function Settings() {
                   value={typeof localConfig.approval_policy === 'object' ? '__custom__' : localConfig.approval_policy || ''}
                   onChange={value => updateSetting('approval_policy', value)}
                   disabled={editingDisabled}
-                  className="w-[220px]"
+                  className="w-full min-w-0"
                   align="right"
+                  portal
                   options={withCurrentValue([
                     { value: '', label: '使用 Codex 默认设置' },
                     ...(approvalIsCustom ? [{ value: '__custom__', label: '自定义细粒度审批' }] : []),
@@ -419,8 +421,9 @@ export default function Settings() {
                   value={localConfig.sandbox_mode || ''}
                   onChange={value => updateSetting('sandbox_mode', value)}
                   disabled={editingDisabled}
-                  className="w-[220px]"
+                  className="w-full min-w-0"
                   align="right"
+                  portal
                   options={SANDBOX_OPTIONS}
                 />
               </SettingRow>
@@ -435,8 +438,9 @@ export default function Settings() {
                   value={personality}
                   onChange={value => updateSetting('personality', value)}
                   disabled={editingDisabled}
-                  className="w-[220px]"
+                  className="w-full min-w-0"
                   align="right"
+                  portal
                   options={withCurrentValue(
                     PERSONALITY_OPTIONS,
                     personality,
@@ -457,7 +461,7 @@ export default function Settings() {
                 />
               </SettingRow>
 
-              <div className="bento-tip mx-[22px] mt-1.5 mb-[22px]" data-tone="warning">
+              <div className="bento-tip mx-[var(--card-inset)] mt-1.5 mb-[var(--card-inset)]" data-tone="warning">
                 <CircleAlert size={17} strokeWidth={2} className="mt-px shrink-0 text-warning" aria-hidden="true" />
                 <span>“完全主机访问”与“免审批”会让 Codex 不经确认直接执行命令，仅在可信项目中开启。</span>
               </div>
@@ -477,7 +481,7 @@ export default function Settings() {
                       <div className="flex items-center gap-1.5">
                         <span className="dp-row-title truncate">{feature.label}</span>
                         {feature.defaultEnabled && (
-                          <span title="官方默认开启：未配置时也生效" className="dp-chip h-[18px] px-1.5 text-[10px]">默认</span>
+                          <span title="官方默认开启：未配置时也生效" className="dp-chip h-[18px] shrink-0 px-1.5 text-caption">默认</span>
                         )}
                       </div>
                       <p className="dp-row-desc truncate">{feature.description || key}</p>
@@ -526,15 +530,15 @@ export default function Settings() {
             {tomlError && (
               <div role="alert" className="flex shrink-0 items-center gap-2 border-t border-white/[0.08] bg-[#ff453a]/12 px-4 py-2 text-label text-[#ff6961]">
                 <CircleAlert size={14} className="shrink-0" />
-                <span className="font-mono">{tomlError.message}</span>
+                <span className="min-w-0 font-mono [overflow-wrap:anywhere]">{tomlError.message}</span>
               </div>
             )}
           </section>
         )}
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5 rounded-[18px] border border-[var(--pill-line)] px-[18px] py-3.5 text-[13px] text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-2.5 rounded-[18px] border border-[var(--pill-line)] px-[var(--card-inset)] py-3.5 text-[13px] text-muted-foreground">
           <FileCode size={16} strokeWidth={2} className="shrink-0" aria-hidden="true" />
-          <span className="font-mono text-[12.5px] text-foreground">~/.codex/config.toml</span>
+          <span className="shrink-0 font-mono text-[12.5px] text-foreground">~/.codex/config.toml</span>
           <span>·</span>
           {draft ? (
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
@@ -544,8 +548,8 @@ export default function Settings() {
           ) : (
             <span>外部修改会提示冲突，保存前可预览差异</span>
           )}
-          <span className="ml-auto hidden items-center gap-1 text-[12px] text-[var(--text-3)] @min-[520px]/page:inline-flex">
-            <kbd className="rounded-[5px] bg-[var(--chip-fill)] px-1.5 py-0.5 font-mono text-[10.5px] text-foreground">⌘S</kbd>
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[12px] text-[var(--text-3)]">
+            <kbd className="rounded-[5px] bg-[var(--chip-fill)] px-1.5 py-0.5 font-mono text-caption text-foreground">⌘S</kbd>
             保存
           </span>
         </div>

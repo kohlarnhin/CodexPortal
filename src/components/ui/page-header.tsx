@@ -19,14 +19,14 @@ interface PageHeaderProps {
 export function PageHeader({ title, parent = 'Codex Portal', description, badge, center, actions, className }: PageHeaderProps) {
   return (
     <header data-tauri-drag-region className={cn('page-header', className)}>
-      <div data-tauri-drag-region className="min-w-0">
-        <div data-tauri-drag-region className="flex flex-wrap items-center gap-2.5">
-          <h2 data-tauri-drag-region className="page-crumb select-none">
-            {parent}
-            <i aria-hidden="true">/</i>
-            <b>{title}</b>
+      <div data-tauri-drag-region className="min-w-0 flex-1">
+        <div data-tauri-drag-region className="flex min-w-0 items-center gap-2.5">
+          <h2 data-tauri-drag-region className="page-crumb flex items-center select-none">
+            <span data-tauri-drag-region className="shrink-0">{parent}</span>
+            <i data-tauri-drag-region className="shrink-0" aria-hidden="true">/</i>
+            <b data-tauri-drag-region className="truncate" title={typeof title === 'string' ? title : undefined}>{title}</b>
           </h2>
-          {badge}
+          {badge && <div className="shrink-0 whitespace-nowrap">{badge}</div>}
         </div>
         {description && (
           <p data-tauri-drag-region className="mt-1 text-label text-muted-foreground leading-snug">
@@ -34,8 +34,8 @@ export function PageHeader({ title, parent = 'Codex Portal', description, badge,
           </p>
         )}
       </div>
-      {center && <div className="no-drag flex shrink-0 items-center">{center}</div>}
-      {actions && <div className="no-drag flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div>}
+      {center && <div className="no-drag flex min-w-0 items-center">{center}</div>}
+      {actions && <div className="no-drag flex min-w-0 items-center gap-[clamp(6px,.8vw,10px)]">{actions}</div>}
     </header>
   );
 }

@@ -225,7 +225,7 @@ export default function ModelSelect({ id, describedBy, value, onChange, models, 
               >
                 <span className="min-w-0 flex-1 truncate" title={option.label}>{option.label}</span>
                 {option.custom && (
-                  <span className="shrink-0 rounded-full bg-[var(--button-fill)] px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+                  <span className="shrink-0 rounded-full bg-[var(--button-fill)] px-1.5 py-0.5 text-caption font-normal text-muted-foreground">
                     自定义
                   </span>
                 )}

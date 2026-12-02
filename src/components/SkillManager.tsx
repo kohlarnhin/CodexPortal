@@ -35,7 +35,7 @@ const SkillCard = memo(function SkillCard({ skill, onOpenDetail, onRequestDelete
   const tint = tintOf(skill.dirName);
   const letter = (skill.name || skill.dirName).trim().charAt(0).toUpperCase() || 'S';
   return (
-    <div className="dp-card group relative flex min-h-[190px] min-w-0 flex-col p-[22px] [contain:layout_style]">
+    <div className="dp-card group relative flex min-h-[clamp(166px,16vw,190px)] min-w-0 flex-col p-[var(--card-inset)] [contain:layout_style]">
       <div className="flex items-start justify-between gap-3">
         <span
           className="grid size-10 shrink-0 place-items-center rounded-[12px] text-[17px] font-[650]"
@@ -55,10 +55,10 @@ const SkillCard = memo(function SkillCard({ skill, onOpenDetail, onRequestDelete
         </button>
       </div>
       <div className="mt-3.5 flex min-w-0 items-center gap-2">
-        <h3 className="min-w-0 truncate text-[15px] font-semibold text-foreground">{skill.name}</h3>
+        <h3 className="min-w-0 truncate text-[15px] font-semibold text-foreground" title={skill.name}>{skill.name}</h3>
         {skill.isSymlink && <span className="dp-chip shrink-0">链接</span>}
       </div>
-      <p className="mt-[5px] line-clamp-2 text-[12.5px] leading-[1.55] text-muted-foreground">
+      <p className="mt-[5px] line-clamp-2 text-[12.5px] leading-[1.55] [overflow-wrap:anywhere] text-muted-foreground" title={skill.description}>
         {skill.description || '（无描述）'}
       </p>
       <div className="mt-auto flex items-center justify-between gap-3 pt-3 text-[12px] text-[var(--text-3)]">
@@ -179,8 +179,8 @@ const SkillManager: React.FC = () => {
         actions={
           <>
             {skills.length > 0 && (
-              <label className="dp-pill w-[200px] cursor-text justify-start text-[var(--text-3)]">
-                <Search size={14} strokeWidth={2} aria-hidden="true" />
+              <label className="dp-pill w-[clamp(142px,18vw,200px)] min-w-0 cursor-text justify-start text-[var(--text-3)]">
+                <Search size={14} strokeWidth={2} className="shrink-0" aria-hidden="true" />
                 <input
                   value={query}
                   onChange={event => setQuery(event.target.value)}
@@ -206,13 +206,13 @@ const SkillManager: React.FC = () => {
 
       <div className="page-scroll flex flex-col">
         {isLoading ? (
-          <div className="grid grid-cols-1 gap-4 @min-[520px]/page:grid-cols-2 @min-[520px]/page:grid-cols-3">
+          <div className="grid grid-cols-3 gap-[var(--workspace-gap)]">
             {[1, 2, 3].map(i => <div key={i} className="h-[190px] animate-pulse rounded-[24px] bg-[var(--track)]" />)}
           </div>
         ) : (
           <>
             {visibleSkills.length > 0 && (
-              <div className="grid grid-cols-1 gap-4 @min-[520px]/page:grid-cols-2 @min-[520px]/page:grid-cols-3">
+              <div className="grid grid-cols-3 gap-[var(--workspace-gap)]">
                 {visibleSkills.map(skill => (
                   <SkillCard key={skill.dirName} skill={skill} onOpenDetail={handleOpenDetail} onRequestDelete={handleRequestDelete} />
                 ))}
@@ -220,7 +220,7 @@ const SkillManager: React.FC = () => {
             )}
             {keyword && visibleSkills.length === 0 ? (
               <div className="bento-empty mt-4 py-12">
-                <p className="text-[13px] text-muted-foreground">没有匹配「{query.trim()}」的 Skill</p>
+                <p className="max-w-full truncate text-[13px] text-muted-foreground" title={query.trim()}>没有匹配「{query.trim()}」的 Skill</p>
               </div>
             ) : (
               <button
@@ -241,9 +241,9 @@ const SkillManager: React.FC = () => {
         <DialogContent className="flex max-h-[82vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="shrink-0 border-b border-[var(--hairline-divider)] px-6 py-4 pr-14">
             <div className="flex items-center gap-2">
-              <DialogTitle>{detail?.name}</DialogTitle>
+              <DialogTitle className="truncate" title={detail?.name}>{detail?.name}</DialogTitle>
               {detail?.isSymlink && (
-                <span className="rounded-full bg-[var(--button-fill)] px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                <span className="shrink-0 rounded-full bg-[var(--button-fill)] px-2 py-0.5 text-caption font-medium text-muted-foreground">
                   链接
                 </span>
               )}

@@ -28,7 +28,7 @@ interface AccountAvatarProps {
   name: string | null | undefined;
   /** 用于稳定配色的键，默认取 name */
   seed?: string;
-  size?: number;
+  size?: number | string;
   className?: string;
 }
 
@@ -42,13 +42,13 @@ export const AccountAvatar: React.FC<AccountAvatarProps> = ({ name, seed, size =
       style={{
         width: size,
         height: size,
-        fontSize: Math.round(size * 0.4),
+        fontSize: typeof size === 'number' ? Math.round(size * 0.4) : `calc(${size} * 0.4)`,
         color: palette.ink,
         background: `radial-gradient(circle at 35% 30%, #ffffff 0%, ${palette.from} 32%, ${palette.to} 100%)`,
         boxShadow: 'inset 0 -1px 2px rgba(0, 0, 0, 0.06), 0 2px 6px -2px rgba(17, 17, 19, 0.12)',
       }}
     >
-      {letter ?? <User size={Math.round(size * 0.42)} strokeWidth={2.2} />}
+      {letter ?? <User className="size-[1.05em]" strokeWidth={2.2} />}
     </span>
   );
 };

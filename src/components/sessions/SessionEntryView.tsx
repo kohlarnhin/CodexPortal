@@ -94,7 +94,7 @@ const SessionEntryView = memo(function SessionEntryView({
           <div
             className={
               entry.defaultCollapsed
-                ? 'overflow-x-auto rounded-[10px] bg-muted/65 px-3.5 py-2.5 font-mono text-label leading-relaxed text-muted-foreground whitespace-pre-wrap break-words select-text dark:bg-white/[0.04]'
+                ? 'rounded-[10px] bg-muted/65 px-3.5 py-2.5 font-mono text-label leading-relaxed text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere] select-text dark:bg-white/[0.04]'
                 : 'text-body leading-relaxed text-foreground/90 whitespace-pre-wrap break-words select-text'
             }
           >
@@ -125,7 +125,7 @@ const SessionEntryView = memo(function SessionEntryView({
           {showRaw && (
             <pre
               id={rawId}
-              className="mt-2 overflow-x-auto rounded-[10px] border border-[var(--console-border)] bg-[var(--console-surface)] p-3 font-mono text-caption leading-relaxed text-[var(--console-foreground)] whitespace-pre-wrap break-all select-text"
+              className="mt-2 rounded-[10px] border border-[var(--console-border)] bg-[var(--console-surface)] p-3 font-mono text-caption leading-relaxed text-[var(--console-foreground)] whitespace-pre-wrap [overflow-wrap:anywhere] select-text"
             >
               <HighlightedText
                 text={entry.raw}

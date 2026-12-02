@@ -70,6 +70,8 @@ const EVENT_TITLES: Record<string, string> = {
   token_count: 'Token 与额度记录',
   task_started: '任务开始',
   task_complete: '任务完成',
+  turn_started: '轮次开始',
+  turn_complete: '轮次完成',
   turn_aborted: '轮次中断',
   thread_settings_applied: '会话配置',
 };
@@ -105,6 +107,11 @@ export function parseSessionContent(content: string): SessionEntry[] {
     const eventType = asString(event?.type) ?? '未知类型';
     const payloadType = asString(payload?.type) ?? '';
     entry.timestamp = asString(event?.timestamp);
+    if (eventType === 'event_msg') {
+      if (payloadType === 'task_started' || payloadType === 'turn_started') entry.turnStatus = 'running';
+      if (payloadType === 'task_complete' || payloadType === 'turn_complete') entry.turnStatus = 'completed';
+      if (payloadType === 'turn_aborted') entry.turnStatus = 'aborted';
+    }
     const type = payloadType || eventType;
     entry.title = Object.prototype.hasOwnProperty.call(EVENT_TITLES, type)
       ? EVENT_TITLES[type] : `记录 · ${type}`;

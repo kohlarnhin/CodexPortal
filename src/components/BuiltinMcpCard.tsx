@@ -15,8 +15,8 @@ function ChannelRow({ name, installation }: { name: string; installation: Return
   const meta = channelStatus(status);
   return (
     <div>
-      <span>{name}</span>
-      <span className="flex items-center gap-2">
+      <span className="min-w-0 truncate" title={name}>{name}</span>
+      <span className="flex shrink-0 items-center gap-[clamp(4px,.65vw,8px)] whitespace-nowrap">
         {isLoading ? (
           <LoaderCircle aria-label="读取中" size={13} className="animate-spin text-muted-foreground" />
         ) : (
@@ -63,7 +63,7 @@ export function BuiltinMcpCard() {
     : claude.canInstall ? { name: 'Claude Code', run: claude.install, busy: claude.isInstalling }
     : null;
   return (
-    <section className="dp-card p-[22px]" aria-label="内置 MCP 服务">
+    <section className="dp-card p-[var(--card-inset)]" aria-label="内置 MCP 服务">
       <div className="flex items-center gap-2.5">
         <span className="dp-glass grid size-9 shrink-0 place-items-center rounded-[11px] text-foreground">
           <Terminal size={17} strokeWidth={2.2} aria-hidden="true" />

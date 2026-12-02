@@ -168,7 +168,7 @@ function renderBlocks(body: string): React.ReactNode {
       nodes.push(
         <pre
           key={key++}
-          className="my-3 overflow-x-auto rounded-[10px] border border-[var(--console-border)] bg-[var(--console-surface)] px-3.5 py-3 font-mono text-[12px] leading-relaxed text-[var(--console-foreground)]"
+          className="my-3 rounded-[10px] border border-[var(--console-border)] bg-[var(--console-surface)] px-3.5 py-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--console-foreground)]"
         >
           {codeLines.join('\n')}
         </pre>,

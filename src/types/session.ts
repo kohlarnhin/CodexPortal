@@ -63,6 +63,7 @@ export interface SessionEntry {
   text: string;
   raw: string;
   defaultCollapsed: boolean;
+  turnStatus?: 'running' | 'completed' | 'aborted';
 }
 
 /** 某日按项目聚合的 token 用量。 */

@@ -173,8 +173,8 @@ const AccountList: React.FC<AccountListProps> = ({
           <div className="h-8 w-24 rounded-full bg-[var(--button-fill)] animate-pulse" />
         </div>
         <div className="page-body">
-          <div className="grid grid-cols-1 @min-[520px]/page:grid-cols-2 gap-3.5">
-            {[1, 2].map(i => (
+          <div className="grid grid-cols-3 gap-[var(--workspace-gap)]">
+            {[1, 2, 3].map(i => (
               <div key={i} className="h-52 rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
             ))}
           </div>
@@ -191,8 +191,8 @@ const AccountList: React.FC<AccountListProps> = ({
         actions={
           <>
             {accounts.length > 0 && (
-              <label className="dp-pill w-[220px] cursor-text justify-start text-[var(--text-3)]">
-                <Search size={14} strokeWidth={2} aria-hidden="true" />
+              <label className="dp-pill w-[clamp(140px,19vw,220px)] min-w-0 cursor-text justify-start text-[var(--text-3)]">
+                <Search size={14} strokeWidth={2} className="shrink-0" aria-hidden="true" />
                 <input
                   value={query}
                   onChange={event => setQuery(event.target.value)}
@@ -211,8 +211,8 @@ const AccountList: React.FC<AccountListProps> = ({
       />
 
       {accounts.length > 0 && (
-        <div className="relative z-20 mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3 px-[var(--workspace-inset-inline)]">
-          <div className="dp-seg" role="group" aria-label="账号分类">
+        <div className="relative z-20 mb-4 flex shrink-0 items-center justify-between gap-2 px-[var(--workspace-inset-inline)]">
+          <div className="dp-seg shrink-0" role="group" aria-label="账号分类">
             {([
               ['all', '全部'],
               ['subscription', '订阅'],
@@ -224,15 +224,15 @@ const AccountList: React.FC<AccountListProps> = ({
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex min-w-0 items-center justify-end gap-[clamp(4px,.65vw,8px)]">
             {(planOptions.length > 1 || planFilter !== 'all') && (
-              <Select value={planFilter} onChange={setPlanFilter} align="right" className="w-[112px]" options={planOptions} />
+              <Select value={planFilter} onChange={setPlanFilter} align="right" className="w-[clamp(96px,10vw,112px)] min-w-0" options={planOptions} />
             )}
             <Select
               value={authFilter}
               onChange={value => setAuthFilter(value as typeof authFilter)}
               align="right"
-              className="w-[112px]"
+              className="w-[clamp(96px,10vw,112px)] min-w-0"
               options={[
                 { value: 'all', label: '全部认证' },
                 { value: 'oauth', label: 'OAuth' },
@@ -247,7 +247,7 @@ const AccountList: React.FC<AccountListProps> = ({
                 setSort({ field, direction: DEFAULT_SORT_DIRECTIONS[field] });
               }}
               align="right"
-              className="w-[132px]"
+              className="w-[clamp(112px,11.5vw,132px)] min-w-0"
               options={[
                 { value: 'default', label: '默认排序' },
                 { value: 'remaining', label: '按剩余额度' },
@@ -260,7 +260,7 @@ const AccountList: React.FC<AccountListProps> = ({
               <ActionTooltip label={sort.direction === 'asc' ? '升序，点击改为降序' : '降序，点击改为升序'}>
                 <button
                   type="button"
-                  className="dp-pill w-[34px] px-0"
+                  className="dp-pill w-[34px] shrink-0 px-0"
                   aria-label={sort.direction === 'asc' ? '改为降序' : '改为升序'}
                   onClick={() => setSort(current => ({ ...current, direction: current.direction === 'asc' ? 'desc' : 'asc' }))}
                 >
@@ -311,7 +311,7 @@ const AccountList: React.FC<AccountListProps> = ({
         </div>
       ) : (
         <div className="page-scroll">
-          <div className="grid grid-cols-1 gap-4 pb-1 @min-[520px]/page:grid-cols-2 @min-[520px]/page:grid-cols-3">
+          <div className="grid grid-cols-3 gap-[var(--workspace-gap)] pb-1">
             {filteredAccounts.map((account) => (
               <div key={account.id} className="min-w-0">
                 <AccountCard

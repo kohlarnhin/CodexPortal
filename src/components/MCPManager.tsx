@@ -91,7 +91,7 @@ export default function MCPManager() {
           <div className="h-6 w-28 rounded-md bg-[var(--button-fill)] animate-pulse" />
         </div>
         <div className="page-body">
-          <div className="grid grid-cols-1 @min-[520px]/page:grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-[var(--workspace-gap)]">
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="h-[148px] rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
             ))}
@@ -268,8 +268,8 @@ export default function MCPManager() {
         actions={
           <>
             {serverKeys.length > 2 && (
-              <label className="dp-pill w-[200px] cursor-text justify-start text-[var(--text-3)]">
-                <Search size={14} strokeWidth={2} aria-hidden="true" />
+              <label className="dp-pill w-[clamp(142px,18vw,200px)] min-w-0 cursor-text justify-start text-[var(--text-3)]">
+                <Search size={14} strokeWidth={2} className="shrink-0" aria-hidden="true" />
                 <input
                   value={searchQuery}
                   onChange={event => setSearchQuery(event.target.value)}
@@ -288,8 +288,8 @@ export default function MCPManager() {
       />
 
       <div className="page-scroll">
-        <div className="grid grid-cols-1 items-start gap-[18px] @min-[520px]/page:grid-cols-[1.6fr_1fr]">
-          <section className="dp-card min-w-0" aria-label="MCP 服务">
+        <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-start gap-[var(--workspace-gap)]">
+          <section className="@container dp-card min-w-0" aria-label="MCP 服务">
             {error ? (
               <div role="alert" className="p-[22px] text-[13px]">
                 <p className="mb-1 font-semibold text-destructive">读取 Codex 配置失败</p>
@@ -307,7 +307,7 @@ export default function MCPManager() {
               </div>
             ) : filteredKeys.length === 0 ? (
               <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-                <p className="mb-3 text-[13px] text-muted-foreground">未找到包含 &quot;{searchQuery}&quot; 的 MCP 服务器</p>
+                <p className="mb-3 max-w-full truncate text-[13px] text-muted-foreground" title={searchQuery}>未找到包含 &quot;{searchQuery}&quot; 的 MCP 服务器</p>
                 <button type="button" className="dp-pill" onClick={() => setSearchQuery('')}>清除搜索</button>
               </div>
             ) : (
@@ -324,8 +324,8 @@ export default function MCPManager() {
                       {isHttp ? <Globe size={17} strokeWidth={1.8} /> : <Terminal size={17} strokeWidth={1.8} />}
                     </span>
                     <div className={cn('min-w-0 flex-1 transition-opacity', !isActive && 'opacity-55 group-hover:opacity-85')}>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="dp-row-title truncate" title={key}>{key}</span>
+                      <div className="flex min-w-0 items-center gap-[clamp(4px,1.7cqw,8px)] [&_.dp-chip]:shrink-0 [&_.dp-chip]:px-[clamp(4px,1.65cqw,8px)]">
+                        <span className="dp-row-title min-w-0 truncate" title={key}>{key}</span>
                         <span className="dp-chip" data-tone={isHttp ? 'info' : undefined}>{isHttp ? 'HTTP' : 'STDIO'}</span>
                         {envCount > 0 && <span className="dp-chip">{envCount} env</span>}
                         {!isActive && <span className="dp-chip">已停用</span>}
@@ -334,7 +334,7 @@ export default function MCPManager() {
                         {commandDisplay}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center">
+                    <div className="flex shrink-0 items-center [&_button]:size-[clamp(23px,5.6cqw,28px)]">
                       <ActionTooltip label="编辑配置">
                         <Button variant="ghost" size="icon-sm" onClick={() => openServerModal(key, server, 'edit')} aria-label="编辑配置">
                           <PenLine size={14} />
@@ -358,10 +358,10 @@ export default function MCPManager() {
             )}
           </section>
 
-          <div className="flex flex-col gap-[18px]">
+          <div className="flex min-w-0 flex-col gap-[var(--workspace-gap)]">
             <BuiltinMcpCard />
             {legacyDisabledKeys.length > 0 && (
-              <section role="status" className="dp-card flex items-center gap-3 px-[22px] py-[18px]">
+              <section role="status" className="dp-card flex items-center gap-2.5 px-[var(--card-inset)] py-[18px]">
                 <span className="dp-ib border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] text-warning">
                   <RefreshCcw size={16} strokeWidth={2} />
                 </span>
