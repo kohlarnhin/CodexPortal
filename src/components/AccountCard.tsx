@@ -115,8 +115,8 @@ const AccountCard: React.FC<AccountCardProps> = ({
       )}
     >
       <div className="flex flex-1 flex-col px-[18px] pt-4 pb-3.5">
-        <div className="mb-3.5 flex flex-col items-start justify-between gap-2.5 @min-[480px]/card:flex-row @min-[480px]/card:items-center">
-          <div className="flex w-full min-w-0 items-center gap-2 @min-[480px]/card:w-auto @min-[480px]/card:flex-1">
+        <div className="mb-3.5 flex flex-col items-start justify-between gap-2.5 @min-[560px]/card:flex-row @min-[560px]/card:items-center">
+          <div className="flex w-full min-w-0 items-center gap-2 @min-[560px]/card:w-auto @min-[560px]/card:flex-1">
             <span className={cn('relative shrink-0', !account.enabled && 'opacity-50 grayscale')}>
               <AccountAvatar name={getDisplayedEmail(account.name, isEmailMaskingEnabled)} seed={account.id} size={32} />
               {isActive && (
@@ -133,6 +133,7 @@ const AccountCard: React.FC<AccountCardProps> = ({
                 'min-w-0 truncate text-[14px] font-semibold tracking-[-0.01em] text-foreground leading-tight select-text',
                 !account.enabled && 'opacity-50',
               )}
+              title={getDisplayedEmail(account.name, isEmailMaskingEnabled)}
             >
               {getDisplayedEmail(account.name, isEmailMaskingEnabled)}
             </h3>

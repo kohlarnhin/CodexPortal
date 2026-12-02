@@ -10,6 +10,8 @@ import {
   getRemainingPercent,
   getUsageTone,
   resolveCurrentUsage,
+  formatPercentLabel,
+  remainingAriaValue,
 } from '../utils/accountUsage';
 import PlanBadge from './PlanBadge';
 import AccountAvatar from './AccountAvatar';
@@ -30,7 +32,7 @@ const MiniMeter = ({ window, kind }: { window: AccountUsageWindow; kind: 'primar
       <div className="flex items-center justify-between gap-2 text-[11.5px] leading-4">
         <span className="truncate text-[var(--label)]">{label}</span>
         <span className="shrink-0 font-medium tabular-nums text-foreground">
-          {remaining === null ? '—' : `剩余 ${Math.round(remaining)}%`}
+          {remaining === null ? '—' : `剩余 ${formatPercentLabel(remaining)}`}
         </span>
       </div>
       <div
@@ -41,7 +43,8 @@ const MiniMeter = ({ window, kind }: { window: AccountUsageWindow; kind: 'primar
               'aria-label': `${label}剩余`,
               'aria-valuemin': 0,
               'aria-valuemax': 100,
-              'aria-valuenow': Math.round(remaining),
+              'aria-valuenow': remainingAriaValue(remaining),
+              'aria-valuetext': `剩余 ${formatPercentLabel(remaining)}`,
             })}
         className="mt-1 h-[5px] overflow-hidden rounded-full bg-[var(--track)]"
       >
