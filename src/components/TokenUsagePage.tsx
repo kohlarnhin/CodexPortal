@@ -323,7 +323,7 @@ const TokenUsagePage: React.FC = () => {
         {error && <div role="alert" className="bento-tip shrink-0" data-tone="warning">{error}</div>}
 
         {isLoading ? (
-          <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[900px]/page:grid-cols-[1.25fr_1fr]">
+          <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[520px]/page:grid-cols-[1.25fr_1fr]">
             <div className="h-[440px] animate-pulse rounded-[24px] bg-[var(--track)]" />
             <div className="h-[440px] animate-pulse rounded-[24px] bg-[var(--track)]" />
           </div>
@@ -333,12 +333,12 @@ const TokenUsagePage: React.FC = () => {
           </div>
         ) : (
           <>
-            <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[900px]/page:grid-cols-[1.25fr_1fr]">
-              <section className="dp-card flex min-h-[440px] flex-col items-center justify-center gap-4 py-6 @min-[700px]/page:flex-row" aria-label="用量构成图">
+            <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[520px]/page:grid-cols-[1.25fr_1fr]">
+              <section className="dp-card flex min-h-[440px] flex-col items-center justify-center gap-4 py-6 @min-[520px]/page:flex-row" aria-label="用量构成图">
                 <div className="flex flex-1 justify-center">
                   <CompositionDonut series={composition.series} total={totals.totalTokens} caption={`Token · ${countLabel}`} />
                 </div>
-                <ul className="w-full max-w-[260px] px-6 @min-[700px]/page:w-[230px] @min-[700px]/page:pr-[26px] @min-[700px]/page:pl-0">
+                <ul className="w-full max-w-[260px] px-6 @min-[520px]/page:w-[clamp(160px,28%,230px)] @min-[520px]/page:pr-[26px] @min-[520px]/page:pl-0">
                   {composition.series.map(item => (
                     <li key={item.key} className="flex h-8 items-center gap-2 text-[13px] text-foreground">
                       <span className="size-[9px] shrink-0 rounded-full" style={{ background: item.color }} aria-hidden="true" />
@@ -406,7 +406,7 @@ const TokenUsagePage: React.FC = () => {
                     <li key={item.key} className="flex items-center gap-3 border-t border-[var(--card-line)] px-[22px] py-2.5 first:border-t-0">
                       <span className="dp-num w-5 shrink-0 text-[12px] text-[var(--text-3)]">{index + 1}</span>
                       <span className={cn('min-w-0 flex-1 truncate text-[13px] text-foreground', item.mono && 'font-mono text-[12.5px]')} title={item.title}>{item.label}</span>
-                      <span className="hidden w-[160px] shrink-0 @min-[700px]/page:block">
+                      <span className="hidden w-[160px] shrink-0 @min-[520px]/page:block">
                         <span className="dp-bar block" data-kind="primary"><i style={{ width: `${Math.max(2, share)}%` }} /></span>
                       </span>
                       <span className="w-[72px] shrink-0 text-right text-[12px] text-muted-foreground tabular-nums" title="按天统计的会话数：跨天会话在每个活跃日各计一次">{item.sessions} 会话日</span>

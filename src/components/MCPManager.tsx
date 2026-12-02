@@ -91,7 +91,7 @@ export default function MCPManager() {
           <div className="h-6 w-28 rounded-md bg-[var(--button-fill)] animate-pulse" />
         </div>
         <div className="page-body">
-          <div className="grid grid-cols-1 @min-[760px]/page:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 @min-[520px]/page:grid-cols-2 gap-4">
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="h-[148px] rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
             ))}
@@ -288,7 +288,7 @@ export default function MCPManager() {
       />
 
       <div className="page-scroll">
-        <div className="grid grid-cols-1 items-start gap-[18px] @min-[900px]/page:grid-cols-[1.6fr_1fr]">
+        <div className="grid grid-cols-1 items-start gap-[18px] @min-[520px]/page:grid-cols-[1.6fr_1fr]">
           <section className="dp-card min-w-0" aria-label="MCP 服务">
             {error ? (
               <div role="alert" className="p-[22px] text-[13px]">

@@ -207,7 +207,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
       )}
 
       <div className="page-body">
-        <div className="grid min-h-0 flex-1 grid-cols-[220px_minmax(0,1fr)] gap-[18px] @min-[1080px]/page:grid-cols-[220px_minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-[clamp(150px,20%,220px)_minmax(0,1fr)] gap-[18px] @min-[520px]/page:grid-cols-[clamp(150px,20%,220px)_minmax(0,1fr)_minmax(0,1.1fr)]">
           {/* 项目 */}
           <nav className="dp-card flex min-h-0 flex-col px-2.5 py-3" aria-label="项目">
             <div className="px-2.5 pt-1.5 pb-2 text-[12px] text-[var(--text-3)]">项目 · {sessions.projects.length}</div>
@@ -333,7 +333,7 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
           </section>
 
           {/* 预览 */}
-          <div ref={previewRef} className="hidden min-h-0 @min-[1080px]/page:flex">
+          <div ref={previewRef} className="hidden min-h-0 @min-[520px]/page:flex">
             {selectedSession ? (
               <SessionPreview
                 key={selectedSession.id}

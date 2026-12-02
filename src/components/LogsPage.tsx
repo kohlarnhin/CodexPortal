@@ -130,7 +130,7 @@ export default function LogsPage() {
           </div>
         )}
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-[18px] @min-[820px]/page:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-[18px] @min-[520px]/page:grid-cols-[minmax(0,1fr)_clamp(220px,30%,300px)]">
           <section className="dp-card flex min-h-0 flex-col py-2">
             <div
               ref={scrollRef}

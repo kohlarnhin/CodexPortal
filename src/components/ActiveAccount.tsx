@@ -125,7 +125,7 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
         </div>
         <div className="page-body gap-4">
           <div className="h-24 rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
-          <div className="grid grid-cols-1 @min-[560px]/page:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 @min-[520px]/page:grid-cols-2 gap-3.5">
             <div className="h-36 rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
             <div className="h-36 rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
           </div>
@@ -254,9 +254,9 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
           </div>
         )}
 
-        <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[900px]/page:grid-cols-[1.45fr_1fr]">
+        <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[520px]/page:grid-cols-[1.45fr_1fr]">
           {/* 账号 + 双环额度 */}
-          <section className="dp-card flex min-h-[430px] flex-col @min-[620px]/page:flex-row" aria-label="账号与额度">
+          <section className="dp-card flex min-h-[430px] flex-col @min-[520px]/page:flex-row" aria-label="账号与额度">
             <div className="flex flex-1 items-center justify-center p-6">
               {isApiKey ? (
                 <div className="max-w-[260px] text-center">
@@ -280,7 +280,7 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
               )}
             </div>
 
-            <div className="flex w-full flex-col px-[26px] pb-[26px] @min-[620px]/page:w-[300px] @min-[620px]/page:pt-[26px] @min-[620px]/page:pl-0">
+            <div className="flex w-full flex-col px-[26px] pb-[26px] @min-[520px]/page:w-[clamp(210px,34%,300px)] @min-[520px]/page:pt-[26px] @min-[520px]/page:pl-0">
               <div className="flex items-center gap-3">
                 <AccountAvatar name={displayName} seed={activeAccount.id} size={44} />
                 <div className="min-w-0 flex-1">
@@ -366,7 +366,7 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
           onSwitched={() => void refresh(false)}
         />
 
-        <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[900px]/page:grid-cols-[1fr_1.45fr]">
+        <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[520px]/page:grid-cols-[1fr_1.45fr]">
           <ActiveProjectsCard monitor={sessionMonitor} onRefresh={onRefreshSessions} />
           <TodayTokenCard />
         </div>
