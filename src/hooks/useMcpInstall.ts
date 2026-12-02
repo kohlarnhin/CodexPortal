@@ -84,21 +84,19 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
     try {
       try {
         await invoke(`${action}_${channel}_mcp`);
-        // 写入成功立即通知其他界面（MCP 列表）刷新。
-        notifyConfigWritten();
       } catch (failure) {
         setActionError(String(failure));
       }
-      // 回读完成前保持忙碌，避免按旧状态再次触发操作。
-      reloadPending.current = false;
-      await loadRef.current();
+      // 成功或失败（如外部改动导致写入冲突）都让其他界面按最新文件刷新。
+      notifyConfigWritten();
+      // 回读（含期间排队的补读）全部完成前保持忙碌，避免按旧状态再次触发操作。
+      do {
+        reloadPending.current = false;
+        await loadRef.current();
+      } while (reloadPending.current);
     } finally {
       busy.current = false;
       setPendingAction(null);
-    }
-    if (reloadPending.current) {
-      reloadPending.current = false;
-      void loadRef.current();
     }
   };
 

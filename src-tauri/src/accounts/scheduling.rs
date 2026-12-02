@@ -496,6 +496,7 @@ async fn evaluate_accounts(
         .collect();
     to_refresh.sort_by(|a, b| sort_key(a, now).cmp(&sort_key(b, now)));
     for account in to_refresh {
+        if !super::smart_schedule::is_enabled(app) { return Ok(()); }
         if !trigger.allows(&read_store(&state)?, Utc::now().timestamp()) { return Ok(()); }
         if refresh_for_evaluation(app, &state, &account.id, true).await? {
             verified.insert(account.id.clone());
