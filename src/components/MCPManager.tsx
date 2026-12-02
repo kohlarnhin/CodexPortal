@@ -349,7 +349,7 @@ export default function MCPManager() {
                   key={key}
                   className={cn(
                     'bento-card group flex min-h-[144px] min-w-0 flex-col justify-between overflow-hidden transition-opacity',
-                    !isActive && 'opacity-60 hover:opacity-85',
+                    !isActive && 'opacity-60 hover:opacity-85 has-[:focus-visible]:opacity-100',
                   )}
                 >
                   <div className="px-5 pt-5 pb-4">
