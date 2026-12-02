@@ -16,7 +16,8 @@ export function codexExecRemoteExample(
 
   const address = 'unix://' + server.socketPath;
   const escapedAddress = isWindows
-    ? address.replace(/['‘’]/g, '$&$&')
+    ? // PowerShell 把 ' ‘ ’ ‚ ‛ 都视为单引号，需各自重复一次转义。
+      address.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')
     : address.replace(/'/g, "'\\''");
 
   return {

@@ -76,7 +76,13 @@ impl AppServerStatus {
     /// 旧的连接错误已失效，以新探测为准。
     pub(super) fn merge_listener(listener: Option<Self>, probe: Self) -> Self {
         match listener {
-            Some(status) if status.running == Some(true) => status,
+            Some(mut status) if status.running == Some(true) => {
+                // daemon 可能在同一 socket 上自动升级；新探测确认同一地址时以其版本为准。
+                if probe.running == Some(true) && probe.socket_path == status.socket_path {
+                    status.version = probe.version.or(status.version);
+                }
+                status
+            }
             Some(status) if status.running.is_none() && probe.running != Some(true) => {
                 status.with_probe_metadata(probe)
             }
@@ -121,6 +127,21 @@ mod listener_merge_tests {
         assert_eq!(merged.running, None);
         assert_eq!(merged.reason.as_deref(), Some("无权访问服务 socket"));
         assert_eq!(merged.version.as_deref(), Some("0.172.0"));
+    }
+
+    #[test]
+    fn listener_takes_upgraded_version_from_probe_on_same_socket() {
+        let mut listener = running("/sock");
+        listener.version = Some("0.171.0".into());
+        let mut probe = running("/sock");
+        probe.version = Some("0.172.0".into());
+        let merged = AppServerStatus::merge_listener(Some(listener.clone()), probe);
+        assert_eq!(merged.version.as_deref(), Some("0.172.0"));
+
+        let mut other = running("/other");
+        other.version = Some("0.173.0".into());
+        let merged = AppServerStatus::merge_listener(Some(listener), other);
+        assert_eq!(merged.version.as_deref(), Some("0.171.0"));
     }
 }
 
