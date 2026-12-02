@@ -3,6 +3,8 @@ import { cn } from '../../lib/utils';
 
 interface PageHeaderProps {
   title: React.ReactNode;
+  /** 面包屑上级（默认 Codex Portal） */
+  parent?: React.ReactNode;
   description?: React.ReactNode;
   /** 标题右侧的附加内容（如状态点与同步说明） */
   badge?: React.ReactNode;
@@ -13,17 +15,16 @@ interface PageHeaderProps {
   className?: string;
 }
 
-/** Bento 风格顶栏：同时作为主面板顶部窗口拖拽区，左侧标题 + 状态，右侧胶囊操作。 */
-export function PageHeader({ title, description, badge, center, actions, className }: PageHeaderProps) {
+/** 设计稿顶栏：面包屑「上级 / 当前页」，同时作为窗口拖拽区；右侧胶囊操作。 */
+export function PageHeader({ title, parent = 'Codex Portal', description, badge, center, actions, className }: PageHeaderProps) {
   return (
     <header data-tauri-drag-region className={cn('page-header', className)}>
       <div data-tauri-drag-region className="min-w-0">
         <div data-tauri-drag-region className="flex flex-wrap items-center gap-2.5">
-          <h2
-            data-tauri-drag-region
-            className="text-heading font-semibold leading-6 tracking-[-0.015em] text-foreground select-none"
-          >
-            {title}
+          <h2 data-tauri-drag-region className="page-crumb select-none">
+            {parent}
+            <i aria-hidden="true">/</i>
+            <b>{title}</b>
           </h2>
           {badge}
         </div>
@@ -34,7 +35,7 @@ export function PageHeader({ title, description, badge, center, actions, classNa
         )}
       </div>
       {center && <div className="no-drag flex shrink-0 items-center">{center}</div>}
-      {actions && <div className="no-drag flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="no-drag flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div>}
     </header>
   );
 }

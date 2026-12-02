@@ -319,6 +319,8 @@ pub(crate) fn request_lifecycle_evaluation(app: tauri::AppHandle) {
 
 /// 巡检先查本地缓存；健康账号不会触发候选 HTTP 查询或按到期时间抢占。
 pub(crate) fn dispatch_patrol(app: &tauri::AppHandle) {
+    // 智能调度关闭时不做任何自动切换，由用户手动切换。
+    if !super::smart_schedule::is_enabled(app) { return; }
     let Some(run) = SwitchRun::begin(app) else { return };
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -431,6 +433,9 @@ async fn refresh_for_evaluation(
 }
 
 pub(crate) async fn switch_on_demand(app: &tauri::AppHandle) -> Result<SwitchResult, String> {
+    if !super::smart_schedule::is_enabled(app) {
+        return Err("智能调度已关闭，请在 Codex Portal 中手动切换账号。".into());
+    }
     let Some(run) = SwitchRun::begin(app) else {
         return Err("智能切换正在执行或等待重试，请稍候。".into());
     };
@@ -520,7 +525,7 @@ async fn evaluate_accounts(
                 .map_err(|_| "账号切换被其他操作占用，请稍后重试。".to_string())?;
             let latest = evaluate_candidates_for_trigger(&read_store(&state)?, &excluded, Utc::now().timestamp(), trigger);
             if latest.decision.target_id() != Some(id.as_str()) { continue; }
-            switch_active_account_locked(app, &state, &id, &excluded, trigger).await
+            switch_active_account_locked(app, &state, &id, &excluded, Some(trigger)).await
         };
         match result {
             Ok(true) => {

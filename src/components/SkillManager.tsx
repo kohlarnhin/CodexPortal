@@ -7,7 +7,7 @@ import Button from './ui/button';
 import Input from './ui/input';
 import PageHeader from './ui/page-header';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
-import { LoaderCircle, Plus, Trash2, WandSparkles } from 'lucide-react';
+import { FolderOpen, LoaderCircle, Plus, Search, Trash2 } from 'lucide-react';
 
 interface SkillCardProps {
   skill: SkillInfo;
@@ -15,50 +15,57 @@ interface SkillCardProps {
   onRequestDelete: (dirName: string) => void;
 }
 
+/** 字母方块配色（浅色底 + 同色系字），与头像同一套色相。 */
+const SKILL_TINTS = [
+  { bg: 'var(--usage-primary-track)', fg: '#EA580C' },
+  { bg: 'var(--usage-secondary-track)', fg: '#4F46E5' },
+  { bg: 'color-mix(in srgb, #10B981 18%, transparent)', fg: '#059669' },
+  { bg: 'color-mix(in srgb, #EC4899 16%, transparent)', fg: '#DB2777' },
+  { bg: 'color-mix(in srgb, #0EA5E9 16%, transparent)', fg: '#0284C7' },
+  { bg: 'color-mix(in srgb, #F59E0B 18%, transparent)', fg: '#D97706' },
+];
+
+function tintOf(key: string) {
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  return SKILL_TINTS[hash % SKILL_TINTS.length];
+}
+
 const SkillCard = memo(function SkillCard({ skill, onOpenDetail, onRequestDelete }: SkillCardProps) {
+  const tint = tintOf(skill.dirName);
+  const letter = (skill.name || skill.dirName).trim().charAt(0).toUpperCase() || 'S';
   return (
-    <div
-      onClick={() => onOpenDetail(skill.dirName)}
-      className="bento-card group relative flex min-h-[152px] min-w-0 cursor-pointer flex-col overflow-hidden [contain:layout_style] transition-colors hover:bg-[var(--hover)]"
-    >
-      <div className="flex flex-1 flex-col px-5 pt-5 pb-4">
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-[var(--button-fill)] text-muted-foreground">
-              <WandSparkles size={17} />
-            </div>
-            <div className="flex min-w-0 items-center gap-2">
-              <h3 className="min-w-0 truncate text-title font-semibold tracking-[-0.01em] text-foreground">
-                {skill.name}
-              </h3>
-              {skill.isSymlink && (
-                <span className="shrink-0 rounded-full bg-[var(--button-fill)] px-2 py-0.5 text-caption font-medium text-muted-foreground">
-                  链接
-                </span>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={e => {
-              e.stopPropagation();
-              onRequestDelete(skill.dirName);
-            }}
-            title="删除 Skill"
-            aria-label="删除 Skill"
-            className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-destructive/10 hover:text-destructive"
-          >
-            <Trash2 size={14} strokeWidth={2.2} />
-          </button>
-        </div>
-        <p className="line-clamp-2 min-h-[40px] text-body leading-relaxed text-muted-foreground">
-          {skill.description || '（无描述）'}
-        </p>
+    <div className="dp-card group relative flex min-h-[190px] min-w-0 flex-col p-[22px] [contain:layout_style]">
+      <div className="flex items-start justify-between gap-3">
+        <span
+          className="grid size-10 shrink-0 place-items-center rounded-[12px] text-[17px] font-[650]"
+          style={{ background: tint.bg, color: tint.fg }}
+          aria-hidden="true"
+        >
+          {letter}
+        </span>
+        <button
+          type="button"
+          onClick={() => onRequestDelete(skill.dirName)}
+          title="删除 Skill"
+          aria-label={`删除 Skill ${skill.name}`}
+          className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-destructive/10 hover:text-destructive"
+        >
+          <Trash2 size={14} strokeWidth={2.2} />
+        </button>
       </div>
-      <div className="mt-auto border-t border-[var(--hairline-divider)] px-5 py-2.5">
-        <p className="truncate font-mono text-caption text-[var(--label)]" title={skill.path}>
-          {skill.path}
-        </p>
+      <div className="mt-3.5 flex min-w-0 items-center gap-2">
+        <h3 className="min-w-0 truncate text-[15px] font-semibold text-foreground">{skill.name}</h3>
+        {skill.isSymlink && <span className="dp-chip shrink-0">链接</span>}
+      </div>
+      <p className="mt-[5px] line-clamp-2 text-[12.5px] leading-[1.55] text-muted-foreground">
+        {skill.description || '（无描述）'}
+      </p>
+      <div className="mt-auto flex items-center justify-between gap-3 pt-3 text-[12px] text-[var(--text-3)]">
+        <span className="min-w-0 truncate font-mono" title={skill.path}>SKILL.md</span>
+        <button type="button" onClick={() => onOpenDetail(skill.dirName)} className="shrink-0 cursor-pointer font-medium hover:text-foreground">
+          查看说明
+        </button>
       </div>
     </div>
   );
@@ -78,6 +85,7 @@ const SkillManager: React.FC = () => {
   const [addError, setAddError] = useState<string | null>(null);
 
   const [deleteName, setDeleteName] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
 
   const load = useCallback(async () => {
@@ -152,61 +160,79 @@ const SkillManager: React.FC = () => {
     }
   };
 
+  const keyword = query.trim().toLowerCase();
+  const visibleSkills = keyword
+    ? skills.filter(skill => skill.name.toLowerCase().includes(keyword) || skill.description.toLowerCase().includes(keyword))
+    : skills;
+  const openAdd = () => {
+    setIsAddOpen(true);
+    setAddError(null);
+    setAddPath('');
+  };
+
   return (
     <div className="page-layout">
       <PageHeader
-        title="Skill 管理"
-        badge={
-          <code className="font-mono text-[12px] text-[var(--label)]">
-            ~/.agents/skills{skills.length > 0 ? ` · ${skills.length} 项` : ''}
-          </code>
-        }
+        parent="Skill"
+        title="~/.agents/skills"
+        badge={skills.length > 0 && <span className="text-[12.5px] text-muted-foreground tabular-nums">{skills.length} 项</span>}
         actions={
-          <Button
-            size="sm"
-            onClick={() => {
-              setIsAddOpen(true);
-              setAddError(null);
-              setAddPath('');
-            }}
-          >
-            <Plus size={14} />
-            添加 Skill
-          </Button>
+          <>
+            {skills.length > 0 && (
+              <label className="dp-pill w-[200px] cursor-text justify-start text-[var(--text-3)]">
+                <Search size={14} strokeWidth={2} aria-hidden="true" />
+                <input
+                  value={query}
+                  onChange={event => setQuery(event.target.value)}
+                  placeholder="搜索 Skill"
+                  aria-label="搜索 Skill"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-[var(--text-3)]"
+                />
+              </label>
+            )}
+            <button type="button" className="dp-pill" data-variant="glass" onClick={openAdd}>
+              <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+              从目录添加
+            </button>
+          </>
         }
       />
 
       {error && (
         <div className="mb-3 shrink-0 px-[var(--workspace-inset-inline)]">
-          <div className="bento-card px-4 py-2.5 text-label text-destructive">{error}</div>
+          <div role="alert" className="bento-tip" data-tone="warning">{error}</div>
         </div>
       )}
 
       <div className="page-scroll flex flex-col">
         {isLoading ? (
-          <div className="grid grid-cols-1 @min-[640px]/page:grid-cols-2 @min-[1160px]/page:grid-cols-3 gap-4">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="h-[152px] rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
-            ))}
-          </div>
-        ) : skills.length === 0 ? (
-          <div className="bento-empty flex-1 py-16">
-            <div className="mb-3.5 grid size-11 place-items-center rounded-[12px] bg-[var(--button-fill)] text-muted-foreground">
-              <WandSparkles size={20} />
-            </div>
-            <p className="text-body text-muted-foreground">~/.agents/skills 下暂无 Skill，点击右上角添加。</p>
+          <div className="grid grid-cols-1 gap-4 @min-[640px]/page:grid-cols-2 @min-[1000px]/page:grid-cols-3">
+            {[1, 2, 3].map(i => <div key={i} className="h-[190px] animate-pulse rounded-[24px] bg-[var(--track)]" />)}
           </div>
         ) : (
-          <div className="grid grid-cols-1 @min-[640px]/page:grid-cols-2 @min-[1160px]/page:grid-cols-3 gap-4">
-            {skills.map(skill => (
-              <SkillCard
-                key={skill.dirName}
-                skill={skill}
-                onOpenDetail={handleOpenDetail}
-                onRequestDelete={handleRequestDelete}
-              />
-            ))}
-          </div>
+          <>
+            {visibleSkills.length > 0 && (
+              <div className="grid grid-cols-1 gap-4 @min-[640px]/page:grid-cols-2 @min-[1000px]/page:grid-cols-3">
+                {visibleSkills.map(skill => (
+                  <SkillCard key={skill.dirName} skill={skill} onOpenDetail={handleOpenDetail} onRequestDelete={handleRequestDelete} />
+                ))}
+              </div>
+            )}
+            {keyword && visibleSkills.length === 0 ? (
+              <div className="bento-empty mt-4 py-12">
+                <p className="text-[13px] text-muted-foreground">没有匹配「{query.trim()}」的 Skill</p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={openAdd}
+                className={`flex h-[120px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-[22px] border-[1.5px] border-dashed border-[var(--switch-off)] text-[13.5px] text-muted-foreground transition-colors hover:bg-[var(--hover)] hover:text-foreground ${visibleSkills.length ? 'mt-4' : ''}`}
+              >
+                <FolderOpen size={18} strokeWidth={1.8} aria-hidden="true" />
+                {skills.length === 0 ? '~/.agents/skills 下暂无 Skill · 选择包含 SKILL.md 的目录添加' : '添加包含 SKILL.md 的目录'}
+              </button>
+            )}
+          </>
         )}
       </div>
 

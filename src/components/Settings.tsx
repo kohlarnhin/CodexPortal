@@ -5,15 +5,13 @@ import Select, { type Option } from './Select';
 import ModelSelect from './ModelSelect';
 import ToggleSwitch from './ToggleSwitch';
 import TomlEditor from './config/TomlEditor';
-import Button from './ui/button';
 import { errorMessage, toast } from './ui/toast';
-import SegmentedControl from './SegmentedControl';
+import { ActionTooltip } from './ui/tooltip';
 import DiffModal, { DiffItem } from './DiffModal';
 import { OFFICIAL_FEATURES, OFFICIAL_FEATURE_KEYS } from '../utils/codexFeatures';
 import { BUILTIN_MODELS } from '../utils/codexModels';
 import { collectConfigDiffs } from '../utils/configDiff';
-import { cn } from '../lib/utils';
-import { CircleAlert, File, LoaderCircle, RotateCcw, Save, TriangleAlert } from 'lucide-react';
+import { CircleAlert, File, FileCode, LoaderCircle, RotateCcw, Save, TriangleAlert } from 'lucide-react';
 import PageHeader from './ui/page-header';
 
 interface ConfigDraft {
@@ -77,22 +75,20 @@ interface SettingRowProps {
   children: React.ReactNode;
 }
 
-/** 基础设置的一行：左侧名称 + 配置键 + 说明，右侧控件。 */
+/** 设计稿 06 的一行：名称 + 说明，右侧控件；配置键以小号等宽字显示。 */
 function SettingRow({ label, configKey, description, htmlFor, descriptionId, warning, children }: SettingRowProps) {
   return (
-    <div className="bento-list-row transition-colors hover:bg-[var(--hover)]">
+    <div className="dp-row min-h-[72px]">
       <div className="min-w-0 flex-1">
-        <div className="mb-0.5 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {htmlFor ? (
-            <label htmlFor={htmlFor} className="text-subtitle font-medium text-foreground">{label}</label>
+            <label htmlFor={htmlFor} className="dp-row-title">{label}</label>
           ) : (
-            <span className="text-subtitle font-medium text-foreground">{label}</span>
+            <span className="dp-row-title">{label}</span>
           )}
-          <code className="rounded-full bg-[var(--button-fill)] px-2 py-0.5 font-mono text-[10.5px] text-muted-foreground">
-            {configKey}
-          </code>
+          <code className="font-mono text-[10.5px] text-[var(--text-3)]">{configKey}</code>
         </div>
-        <p id={descriptionId} className="text-label leading-normal text-muted-foreground">{description}</p>
+        <p id={descriptionId} className="dp-row-desc leading-normal">{description}</p>
         {warning && (
           <p className="bento-tip mt-2 py-2 text-label" data-tone="warning">
             <TriangleAlert size={13} className="mt-[2px] shrink-0 text-warning" />
@@ -100,50 +96,7 @@ function SettingRow({ label, configKey, description, htmlFor, descriptionId, war
           </p>
         )}
       </div>
-      <div className="flex w-60 shrink-0 justify-end">{children}</div>
-    </div>
-  );
-}
-
-interface SaveBarProps {
-  status: React.ReactNode;
-  hasDraft: boolean;
-  isSaving: boolean;
-  disabled: boolean;
-  canSave: boolean;
-  onDiscard: () => void;
-  onSave: () => void;
-}
-
-/** 三个页签共用的底部操作条：状态 + 放弃 / 保存。 */
-function SaveBar({ status, hasDraft, isSaving, disabled, canSave, onDiscard, onSave }: SaveBarProps) {
-  return (
-    <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--hairline-divider)] px-4 py-2.5">
-      <div className="flex min-w-0 items-center gap-2 text-label">
-        {hasDraft ? (
-          <span className="inline-flex items-center gap-1.5 font-medium text-warning">
-            <span className="bento-status-dot" data-tone="warning" aria-hidden="true" />
-            存在未保存的修改
-          </span>
-        ) : (
-          status
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <span className="mr-1 hidden items-center gap-1 text-caption text-[var(--label)] @min-[640px]/page:inline-flex">
-          <kbd className="rounded-[5px] bg-[var(--button-fill)] px-1.5 py-0.5 font-mono text-[10.5px] text-foreground">⌘S</kbd>
-          保存前预览差异
-        </span>
-        {hasDraft && (
-          <Button variant="ghost" size="sm" onClick={onDiscard} disabled={disabled}>
-            放弃修改
-          </Button>
-        )}
-        <Button size="sm" onClick={onSave} disabled={disabled || !canSave}>
-          {isSaving ? <LoaderCircle size={13} className="animate-spin" /> : <Save size={13} />}
-          {isSaving ? '保存中…' : '保存修改'}
-        </Button>
-      </div>
+      <div className="flex w-[220px] shrink-0 justify-end">{children}</div>
     </div>
   );
 }
@@ -167,7 +120,7 @@ function configDiffItems(before: CodexConfig, after: CodexConfig): DiffItem[] {
 
 export default function Settings() {
   const { config, rawToml, isLoading, isRefreshing, error, hasLoadedFile, saveConfig, saveRawConfig, refresh } = useConfig(true);
-  const [activeTab, setActiveTab] = useState<'general' | 'features' | 'advanced'>('general');
+  const [activeTab, setActiveTab] = useState<'visual' | 'advanced'>('visual');
   const [draft, setDraft] = useState<ConfigDraft | null>(null);
   const [tomlError, setTomlError] = useState<{ message: string; line: number | null } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -321,14 +274,7 @@ export default function Settings() {
     );
   }
 
-  const canSaveStructured = !!draft && (draft.raw || !error);
-  const saveBarProps = {
-    hasDraft: !!draft,
-    isSaving,
-    disabled: editingDisabled,
-    onDiscard: discardDraft,
-    onSave: handleSave,
-  };
+  const canSave = activeTab === 'advanced' ? !!draft : !!draft && (draft.raw || !error);
   const enabledFeatureCount = localConfig
     ? OFFICIAL_FEATURE_KEYS.filter(key => localConfig.features?.[key] ?? OFFICIAL_FEATURES[key].defaultEnabled ?? false).length
     : 0;
@@ -356,308 +302,252 @@ export default function Settings() {
     <div className="page-layout">
       <PageHeader
         className="relative z-10"
-        title="配置管理"
-        center={
-          <SegmentedControl<'general' | 'features' | 'advanced'>
-            size="sm"
-            label="配置分区"
-            value={activeTab}
-            onChange={tabId => {
-              setActiveTab(tabId);
-              void refresh();
-            }}
-            disabled={isSaving || showDiffModal}
-            options={[
-              { id: 'general', label: '基础设置' },
-              { id: 'features', label: '功能开关' },
-              { id: 'advanced', label: 'TOML 原文' },
-            ]}
-          />
-        }
+        parent="配置"
+        title="config.toml"
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => { void refresh(); }}
-            disabled={isRefreshing || isSaving || showDiffModal}
-            title="重新从本地 config.toml 读取配置"
-          >
-            <RotateCcw size={13} className={isRefreshing ? 'animate-spin' : ''} />
-            {isRefreshing ? '读取中…' : '重新读取'}
-          </Button>
+          <>
+            <div className="dp-seg" role="group" aria-label="编辑方式">
+              {([['visual', '可视化'], ['advanced', 'TOML']] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={activeTab === id}
+                  disabled={isSaving || showDiffModal}
+                  onClick={() => {
+                    setActiveTab(id);
+                    void refresh();
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <ActionTooltip label="重新从本地 config.toml 读取配置">
+              <button
+                type="button"
+                className="dp-pill w-[34px] px-0"
+                aria-label="重新读取"
+                onClick={() => { void refresh(); }}
+                disabled={isRefreshing || isSaving || showDiffModal}
+              >
+                <RotateCcw size={14} strokeWidth={2} className={isRefreshing ? 'animate-spin' : ''} />
+              </button>
+            </ActionTooltip>
+            {draft && (
+              <button type="button" className="dp-pill" onClick={discardDraft} disabled={editingDisabled}>
+                放弃修改
+              </button>
+            )}
+            <button type="button" className="dp-pill" data-variant="glass" onClick={handleSave} disabled={editingDisabled || !canSave}>
+              {isSaving ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} strokeWidth={2} />}
+              {isSaving ? '保存中…' : '保存'}
+            </button>
+          </>
         }
       />
 
-      <div className="page-body gap-3 overflow-hidden">
+      <div className="page-scroll flex flex-col gap-[18px]">
         {error && (!draft?.raw || !hasLoadedFile) && (
-          <div role="alert" className="bento-card flex shrink-0 items-start gap-2 px-4 py-2.5 text-body text-destructive">
-            <CircleAlert size={15} className="mt-0.5 shrink-0" />
+          <div role="alert" className="bento-tip shrink-0" data-tone="warning">
+            <CircleAlert size={15} className="mt-0.5 shrink-0 text-destructive" />
             <span className="min-w-0 break-words">{error}</span>
           </div>
         )}
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {activeTab !== 'advanced' && !localConfig && (
-            <div className="bento-empty flex-1">
-              <p className="mb-4 text-body text-muted-foreground">配置格式有效后即可使用快捷设置。</p>
-              <Button size="sm" onClick={() => setActiveTab('advanced')}>前往 TOML 原文编辑</Button>
-            </div>
-          )}
+        {activeTab === 'visual' && !localConfig && (
+          <div className="bento-empty flex-1">
+            <p className="mb-4 text-body text-muted-foreground">配置格式有效后即可使用可视化设置。</p>
+            <button type="button" className="dp-pill" data-variant="glass" onClick={() => setActiveTab('advanced')}>前往 TOML 原文编辑</button>
+          </div>
+        )}
 
-          {/* 基础设置 */}
-          {activeTab === 'general' && localConfig && (
-            <div className="bento-group flex min-h-0 flex-1 flex-col overflow-hidden">
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <SettingRow
-                  label="模型选择"
-                  configKey="model"
-                  description="可选择预设模型或直接输入模型名，留空使用默认模型"
-                  htmlFor="codex-model"
-                  descriptionId="codex-model-hint"
-                >
-                  <ModelSelect
-                    id="codex-model"
-                    describedBy="codex-model-hint"
-                    value={localConfig.model || ''}
-                    onChange={value => {
-                      const updated = { ...localConfig };
-                      if (value) updated.model = value;
-                      else delete updated.model;
-                      setLocalConfig(updated);
-                    }}
-                    disabled={editingDisabled}
-                    models={BUILTIN_MODELS}
-                    className="w-60"
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  label="思考程度"
-                  configKey="model_reasoning_effort"
-                  description="针对具备深度思考能力的模型调节推理深度与配额预算"
-                >
-                  <Select
-                    value={localConfig.model_reasoning_effort || ''}
-                    onChange={value => updateSetting('model_reasoning_effort', value)}
-                    disabled={editingDisabled}
-                    className="w-60"
-                    align="right"
-                    options={REASONING_OPTIONS}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  label="沙盒安全模式"
-                  configKey="sandbox_mode"
-                  description="控制代码执行环境对宿主机文件系统与网络的隔离级别"
-                  warning={sandboxWarning}
-                >
-                  <Select
-                    value={localConfig.sandbox_mode || ''}
-                    onChange={value => updateSetting('sandbox_mode', value)}
-                    disabled={editingDisabled}
-                    className="w-60"
-                    align="right"
-                    options={SANDBOX_OPTIONS}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  label="审批策略"
-                  configKey="approval_policy"
-                  description="Shell 命令执行与文件写入等敏感操作的授权门禁"
-                  warning={approvalWarning}
-                >
-                  <Select
-                    value={typeof localConfig.approval_policy === 'object' ? '__custom__' : localConfig.approval_policy || ''}
-                    onChange={value => updateSetting('approval_policy', value)}
-                    disabled={editingDisabled}
-                    className="w-60"
-                    align="right"
-                    options={withCurrentValue([
-                      { value: '', label: '使用 Codex 默认设置' },
-                      ...(approvalIsCustom ? [{ value: '__custom__', label: '自定义细粒度审批' }] : []),
-                      ...APPROVAL_OPTIONS,
-                    ], approvalPolicy, approvalPolicy === 'untrusted' ? 'Untrusted（Codex 已不支持）' : `${approvalPolicy}（当前值）`)}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  label="回复风格"
-                  configKey="personality"
-                  description="Codex 已废弃风格切换，仅 None 仍生效：不在模型指令中加入内置风格说明"
-                  warning={personalityWarning}
-                >
-                  <Select
-                    value={personality}
-                    onChange={value => updateSetting('personality', value)}
-                    disabled={editingDisabled}
-                    className="w-60"
-                    align="right"
-                    options={withCurrentValue(
-                      PERSONALITY_OPTIONS,
-                      personality,
-                      personalityDeprecated ? `${personality}（已废弃，不再生效）` : `${personality}（Codex 不支持）`,
-                    )}
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  label="隐藏实验特性警告"
-                  configKey="suppress_unstable_features_warning"
-                  description="开启新特性时静默运行，不弹出不稳定功能横幅"
-                >
-                  <ToggleSwitch
-                    checked={Boolean(localConfig.suppress_unstable_features_warning)}
-                    label="隐藏实验特性警告"
-                    disabled={editingDisabled}
-                    onToggle={() => setLocalConfig({
-                      ...localConfig,
-                      suppress_unstable_features_warning: !localConfig.suppress_unstable_features_warning,
-                    })}
-                  />
-                </SettingRow>
-              </div>
-
-              <SaveBar
-                {...saveBarProps}
-                canSave={canSaveStructured}
-                status={
-                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    <span className="bento-status-dot" data-tone="running" aria-hidden="true" />
-                    config.toml 已同步
-                  </span>
-                }
-              />
-            </div>
-          )}
-
-          {/* 功能开关 */}
-          {activeTab === 'features' && localConfig && (
-            <div className="bento-group flex min-h-0 flex-1 flex-col overflow-hidden">
-              <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
-                <div className="grid grid-cols-1 @min-[620px]/page:grid-cols-2 gap-x-4 gap-y-1">
-                  {OFFICIAL_FEATURE_KEYS.map((key) => {
-                    const feature = OFFICIAL_FEATURES[key];
-                    const enabled = localConfig.features?.[key] ?? feature.defaultEnabled ?? false;
-                    const toggleFeature = () => {
-                      if (editingDisabled) return;
-                      setLocalConfig({
-                        ...localConfig,
-                        features: {
-                          ...(localConfig.features || {}),
-                          [key]: !enabled,
-                        },
-                      });
-                    };
-                    return (
-                      <div
-                        key={key}
-                        onClick={toggleFeature}
-                        title={feature.description ? `${feature.label}：${feature.description}` : feature.label}
-                        className={cn(
-                          'flex cursor-pointer items-center justify-between rounded-[10px] px-3 py-2.5 transition-colors select-none',
-                          enabled ? 'bg-muted/65 hover:bg-muted dark:bg-white/[0.05]' : 'hover:bg-[var(--hover)]',
-                        )}
-                      >
-                        <div className="min-w-0 flex-1 pr-3">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate text-body font-medium text-foreground">
-                              {feature.label}
-                            </span>
-                            <code className="shrink-0 truncate font-mono text-[10.5px] text-[var(--label)]">
-                              {key}
-                            </code>
-                            {feature.defaultEnabled && (
-                              <span
-                                title="官方默认开启：未配置时也生效"
-                                className="shrink-0 rounded-full bg-[var(--button-fill)] px-1.5 py-px text-[10px] font-medium text-muted-foreground"
-                              >
-                                默认
-                              </span>
-                            )}
-                          </div>
-                          {feature.description && (
-                            <p className="mt-0.5 truncate text-caption text-muted-foreground">
-                              {feature.description}
-                            </p>
-                          )}
-                        </div>
-                        <ToggleSwitch
-                          checked={enabled}
-                          label={feature.label}
-                          disabled={editingDisabled}
-                          onToggle={toggleFeature}
-                          size="sm"
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <SaveBar
-                {...saveBarProps}
-                canSave={canSaveStructured}
-                status={
-                  <span className="text-muted-foreground tabular-nums">
-                    已开启 {enabledFeatureCount} / {OFFICIAL_FEATURE_KEYS.length} 项官方特性
-                  </span>
-                }
-              />
-            </div>
-          )}
-
-          {/* 高级配置 (TOML) — Bento 深色控制台风格 */}
-          {activeTab === 'advanced' && (
-            <div className="bento-group flex min-h-0 flex-1 flex-col overflow-hidden">
-              <div className="bento-console flex-1 rounded-b-none border-0">
-                <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-2.5">
-                  <div className="flex items-center gap-1.5 font-mono text-[12px] text-[#e5e5ea]">
-                    <File size={13} className="shrink-0 text-[#8e8e93]" />
-                    <span>config.toml</span>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-3">
-                    <span className="font-mono text-[11px] text-[#8e8e93] tabular-nums">
-                      {localToml.split('\n').length} 行 · {localToml.length} 字符
-                    </span>
-                    {tomlError ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#ff453a]">
-                        <span className="bento-status-dot" data-tone="error" aria-hidden="true" />
-                        {tomlError.line ? `第 ${tomlError.line} 行语法错误` : '语法错误'}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#a1a1a6]">
-                        <span className="bento-status-dot" data-tone="running" aria-hidden="true" />
-                        语法有效
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <TomlEditor
-                  value={localToml}
-                  onChange={setLocalToml}
+        {activeTab === 'visual' && localConfig && (
+          <div className="grid shrink-0 grid-cols-1 items-start gap-[18px] @min-[960px]/page:grid-cols-[1.3fr_1fr]">
+            <section className="dp-card" aria-label="模型">
+              <div className="dp-card-head pb-1.5"><h3>模型</h3></div>
+              <SettingRow
+                label="默认模型"
+                configKey="model"
+                description="可选择预设模型或直接输入模型名，留空使用默认模型"
+                htmlFor="codex-model"
+                descriptionId="codex-model-hint"
+              >
+                <ModelSelect
+                  id="codex-model"
+                  describedBy="codex-model-hint"
+                  value={localConfig.model || ''}
+                  onChange={value => {
+                    const updated = { ...localConfig };
+                    if (value) updated.model = value;
+                    else delete updated.model;
+                    setLocalConfig(updated);
+                  }}
                   disabled={editingDisabled}
-                  errorLine={tomlError?.line}
+                  models={BUILTIN_MODELS}
+                  className="w-[220px]"
                 />
+              </SettingRow>
 
-                {tomlError && (
-                  <div role="alert" className="flex shrink-0 items-center gap-2 border-t border-white/[0.08] bg-[#ff453a]/12 px-4 py-2 text-label text-[#ff6961]">
-                    <CircleAlert size={14} className="shrink-0" />
-                    <span className="font-mono">{tomlError.message}</span>
+              <SettingRow label="推理强度" configKey="model_reasoning_effort" description="针对具备深度思考能力的模型调节推理深度与配额预算">
+                <Select
+                  value={localConfig.model_reasoning_effort || ''}
+                  onChange={value => updateSetting('model_reasoning_effort', value)}
+                  disabled={editingDisabled}
+                  className="w-[220px]"
+                  align="right"
+                  options={REASONING_OPTIONS}
+                />
+              </SettingRow>
+
+              <SettingRow label="审批策略" configKey="approval_policy" description="在执行写操作或越权命令前是否询问" warning={approvalWarning}>
+                <Select
+                  value={typeof localConfig.approval_policy === 'object' ? '__custom__' : localConfig.approval_policy || ''}
+                  onChange={value => updateSetting('approval_policy', value)}
+                  disabled={editingDisabled}
+                  className="w-[220px]"
+                  align="right"
+                  options={withCurrentValue([
+                    { value: '', label: '使用 Codex 默认设置' },
+                    ...(approvalIsCustom ? [{ value: '__custom__', label: '自定义细粒度审批' }] : []),
+                    ...APPROVAL_OPTIONS,
+                  ], approvalPolicy, approvalPolicy === 'untrusted' ? 'Untrusted（Codex 已不支持）' : `${approvalPolicy}（当前值）`)}
+                />
+              </SettingRow>
+
+              <SettingRow label="沙盒模式" configKey="sandbox_mode" description="控制代码执行环境对文件系统与网络的隔离级别" warning={sandboxWarning}>
+                <Select
+                  value={localConfig.sandbox_mode || ''}
+                  onChange={value => updateSetting('sandbox_mode', value)}
+                  disabled={editingDisabled}
+                  className="w-[220px]"
+                  align="right"
+                  options={SANDBOX_OPTIONS}
+                />
+              </SettingRow>
+
+              <SettingRow
+                label="回复风格"
+                configKey="personality"
+                description="Codex 已废弃风格切换，仅 None 仍生效"
+                warning={personalityWarning}
+              >
+                <Select
+                  value={personality}
+                  onChange={value => updateSetting('personality', value)}
+                  disabled={editingDisabled}
+                  className="w-[220px]"
+                  align="right"
+                  options={withCurrentValue(
+                    PERSONALITY_OPTIONS,
+                    personality,
+                    personalityDeprecated ? `${personality}（已废弃，不再生效）` : `${personality}（Codex 不支持）`,
+                  )}
+                />
+              </SettingRow>
+
+              <SettingRow label="隐藏实验特性警告" configKey="suppress_unstable_features_warning" description="开启新特性时不弹出不稳定功能横幅">
+                <ToggleSwitch
+                  checked={Boolean(localConfig.suppress_unstable_features_warning)}
+                  label="隐藏实验特性警告"
+                  disabled={editingDisabled}
+                  onToggle={() => setLocalConfig({
+                    ...localConfig,
+                    suppress_unstable_features_warning: !localConfig.suppress_unstable_features_warning,
+                  })}
+                />
+              </SettingRow>
+
+              <div className="bento-tip mx-[22px] mt-1.5 mb-[22px]" data-tone="warning">
+                <CircleAlert size={17} strokeWidth={2} className="mt-px shrink-0 text-warning" aria-hidden="true" />
+                <span>“完全主机访问”与“免审批”会让 Codex 不经确认直接执行命令，仅在可信项目中开启。</span>
+              </div>
+            </section>
+
+            <section className="dp-card" aria-label="功能开关">
+              <div className="dp-card-head pb-1.5">
+                <h3>功能开关</h3>
+                <span className="dp-sub tabular-nums">已开启 {enabledFeatureCount} / {OFFICIAL_FEATURE_KEYS.length}</span>
+              </div>
+              {OFFICIAL_FEATURE_KEYS.map(key => {
+                const feature = OFFICIAL_FEATURES[key];
+                const enabled = localConfig.features?.[key] ?? feature.defaultEnabled ?? false;
+                return (
+                  <div key={key} className="dp-row" title={feature.description ? `${feature.label}：${feature.description}` : feature.label}>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="dp-row-title truncate">{feature.label}</span>
+                        {feature.defaultEnabled && (
+                          <span title="官方默认开启：未配置时也生效" className="dp-chip h-[18px] px-1.5 text-[10px]">默认</span>
+                        )}
+                      </div>
+                      <p className="dp-row-desc truncate">{feature.description || key}</p>
+                    </div>
+                    <ToggleSwitch
+                      checked={enabled}
+                      label={feature.label}
+                      disabled={editingDisabled}
+                      onToggle={() => {
+                        if (editingDisabled) return;
+                        setLocalConfig({ ...localConfig, features: { ...(localConfig.features || {}), [key]: !enabled } });
+                      }}
+                    />
                   </div>
+                );
+              })}
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'advanced' && (
+          <section className="bento-console min-h-[480px] flex-1" aria-label="TOML 原文">
+            <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-2.5">
+              <div className="flex items-center gap-1.5 font-mono text-[12px] text-[#e5e5ea]">
+                <File size={13} className="shrink-0 text-[#8e8e93]" />
+                <span>config.toml</span>
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                <span className="font-mono text-[11px] text-[#8e8e93] tabular-nums">
+                  {localToml.split('\n').length} 行 · {localToml.length} 字符
+                </span>
+                {tomlError ? (
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#ff453a]">
+                    <span className="bento-status-dot" data-tone="error" aria-hidden="true" />
+                    {tomlError.line ? `第 ${tomlError.line} 行语法错误` : '语法错误'}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#a1a1a6]">
+                    <span className="bento-status-dot" data-tone="running" aria-hidden="true" />
+                    语法有效
+                  </span>
                 )}
               </div>
-
-              <SaveBar
-                {...saveBarProps}
-                canSave={!!draft}
-                status={<span className="text-muted-foreground">直接编辑原始 TOML，注释与格式原样保留</span>}
-              />
             </div>
+            <TomlEditor value={localToml} onChange={setLocalToml} disabled={editingDisabled} errorLine={tomlError?.line} />
+            {tomlError && (
+              <div role="alert" className="flex shrink-0 items-center gap-2 border-t border-white/[0.08] bg-[#ff453a]/12 px-4 py-2 text-label text-[#ff6961]">
+                <CircleAlert size={14} className="shrink-0" />
+                <span className="font-mono">{tomlError.message}</span>
+              </div>
+            )}
+          </section>
+        )}
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5 rounded-[18px] border border-[var(--pill-line)] px-[18px] py-3.5 text-[13px] text-muted-foreground">
+          <FileCode size={16} strokeWidth={2} className="shrink-0" aria-hidden="true" />
+          <span className="font-mono text-[12.5px] text-foreground">~/.codex/config.toml</span>
+          <span>·</span>
+          {draft ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+              <span className="bento-status-dot" data-tone="warning" aria-hidden="true" />
+              存在未保存的修改
+            </span>
+          ) : (
+            <span>外部修改会提示冲突，保存前可预览差异</span>
           )}
+          <span className="ml-auto hidden items-center gap-1 text-[12px] text-[var(--text-3)] @min-[640px]/page:inline-flex">
+            <kbd className="rounded-[5px] bg-[var(--chip-fill)] px-1.5 py-0.5 font-mono text-[10.5px] text-foreground">⌘S</kbd>
+            保存
+          </span>
         </div>
       </div>
 

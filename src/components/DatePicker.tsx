@@ -135,7 +135,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
         onClick={toggle}
         data-open={isOpen ? 'true' : undefined}
         title="选择日期范围"
-        className="bento-field flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] tabular-nums text-foreground transition-colors select-none hover:bg-[var(--hover)]"
+        className="dp-pill gap-[7px] tabular-nums select-none"
       >
         <Calendar size={12.5} className="shrink-0 text-[var(--label)]" />
         {label}

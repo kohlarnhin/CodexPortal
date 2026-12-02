@@ -13,7 +13,7 @@ import {
   formatPercentLabel,
   remainingAriaValue,
 } from '../utils/accountUsage';
-import PlanBadge from './PlanBadge';
+import { getPlanLabel } from './PlanBadge';
 import AccountAvatar from './AccountAvatar';
 
 interface SidebarAccountStatusProps {
@@ -24,15 +24,18 @@ interface SidebarAccountStatusProps {
   onOpenAccounts: () => void;
 }
 
+const SHORT_LABEL: Record<string, string> = { '5 小时额度': '5 小时', '周额度': '每周', '月额度': '每月' };
+
 const MiniMeter = ({ window, kind }: { window: AccountUsageWindow; kind: 'primary' | 'secondary' }) => {
   const remaining = getRemainingPercent(window);
   const label = formatUsageWindowLabel(window, kind);
+  const tone = getUsageTone(remaining);
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 text-[11.5px] leading-4">
-        <span className="truncate text-[var(--label)]">{label}</span>
-        <span className="shrink-0 font-medium tabular-nums text-foreground">
-          {remaining === null ? '—' : `剩余 ${formatPercentLabel(remaining)}`}
+      <div className="mt-[11px] mb-[5px] flex items-center justify-between gap-2 text-[11.5px] leading-4 text-muted-foreground">
+        <span className="truncate">{SHORT_LABEL[label] ?? label}</span>
+        <span className="dp-num shrink-0 font-semibold text-foreground">
+          {remaining === null ? '—' : formatPercentLabel(remaining)}
         </span>
       </div>
       <div
@@ -46,14 +49,11 @@ const MiniMeter = ({ window, kind }: { window: AccountUsageWindow; kind: 'primar
               'aria-valuenow': remainingAriaValue(remaining),
               'aria-valuetext': `剩余 ${formatPercentLabel(remaining)}`,
             })}
-        className="mt-1 h-[5px] overflow-hidden rounded-full bg-[var(--track)]"
+        className="dp-bar"
+        data-kind={kind}
+        data-tone={tone === 'danger' ? 'danger' : undefined}
       >
-        <div
-          className="usage-fill h-full rounded-full transition-all duration-500"
-          data-kind={kind}
-          data-tone={getUsageTone(remaining)}
-          style={{ width: `${remaining ?? 0}%` }}
-        />
+        <i style={{ width: `${remaining ?? 0}%` }} />
       </div>
     </div>
   );
@@ -94,30 +94,36 @@ const SidebarAccountStatus: React.FC<SidebarAccountStatusProps> = ({
 
   const { usage } = resolveCurrentUsage(account, liveUsage);
 
+  const planLabel = getPlanLabel(account.chatgptPlanType, account.accountType);
+
   return (
     <button
       type="button"
       data-no-press
       onClick={onOpenDashboard}
       aria-label="查看当前账号"
-      className="bento-card w-full cursor-pointer rounded-[16px] px-3.5 py-3 text-left outline-none transition-colors hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-ring/25"
+      className="w-full cursor-pointer rounded-[18px] border border-[var(--pill-line)] p-3.5 text-left outline-none transition-colors hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-ring/25"
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-[9px]">
         <AccountAvatar name={getDisplayedEmail(account.name, isEmailMaskingEnabled)} seed={account.id} size={28} />
-        <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-foreground">
-          {getDisplayedEmail(account.name, isEmailMaskingEnabled)}
-        </span>
-        <PlanBadge planType={account.chatgptPlanType} accountType={account.accountType} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[12.5px] font-semibold text-foreground">
+            {getDisplayedEmail(account.name, isEmailMaskingEnabled)}
+          </div>
+          <div className="truncate text-[11px] text-[var(--text-3)]">
+            {planLabel ? `${planLabel} · 使用中` : '使用中'}
+          </div>
+        </div>
       </div>
       {isApiKeyAccount(account) ? (
-        <p className="mt-1.5 text-[11.5px] text-[var(--label)]">官方 API · 按量计费</p>
+        <p className="mt-2 text-[11.5px] text-muted-foreground">官方 API · 按量计费</p>
       ) : usage?.primary || usage?.secondary ? (
-        <div className="mt-2.5 space-y-2">
+        <div>
           {usage.primary && <MiniMeter window={usage.primary} kind="primary" />}
           {usage.secondary && <MiniMeter window={usage.secondary} kind="secondary" />}
         </div>
       ) : (
-        <p className="mt-1.5 text-[11.5px] text-[var(--label)]">等待额度同步</p>
+        <p className="mt-2 text-[11.5px] text-muted-foreground">等待额度同步</p>
       )}
     </button>
   );

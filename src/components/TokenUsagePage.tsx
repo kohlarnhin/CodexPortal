@@ -5,12 +5,9 @@ import { DailyTokenUsage, ModelTokenUsage, ProjectTokenUsage } from '../types/se
 import { formatTokens } from '../utils/format';
 import { calcModelCost, formatCost } from '../utils/modelPricing';
 import { DateRangePicker } from './DatePicker';
-import SegmentedControl from './SegmentedControl';
 import { cn } from '../lib/utils';
 import PageHeader from './ui/page-header';
-import { buildSeriesTrend, buildTrendBuckets, GRANULARITY_LABEL, SeriesTrendChart, TotalTrendChart } from './TokenTrendCharts';
-import { ActionTooltip } from './ui/tooltip';
-import { ArrowDownLeft, ArrowUpRight, Bot, ChartColumnStacked, CircleDollarSign, Folder, List, Sigma } from 'lucide-react';
+import { buildSeriesTrend, buildTrendBuckets, GRANULARITY_LABEL, type TrendBucket, type TrendSeries } from './TokenTrendCharts';
 
 function toDateStr(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -27,121 +24,114 @@ function daysAgoStr(days: number): string {
   return toDateStr(date);
 }
 
-type InsightView = 'trend' | 'projects' | 'models';
 
-interface StatCardDetail {
-  label: string;
-  value: string;
-  highlight?: boolean;
+const RANGE_LABEL: Record<'today' | '7days' | '30days' | 'all', string> = {
+  today: '今天',
+  '7days': '近 7 天',
+  '30days': '近 30 天',
+  all: '全部',
+};
+
+function donutArc(cx: number, cy: number, r: number, a0: number, a1: number) {
+  const point = (deg: number) => [cx + r * Math.cos((deg * Math.PI) / 180), cy + r * Math.sin((deg * Math.PI) / 180)];
+  const [x0, y0] = point(a0);
+  const [x1, y1] = point(a1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 }
 
-interface StatCardProps {
-  label: string;
-  value: string;
-  details?: StatCardDetail[];
-  subtext?: React.ReactNode;
-  icon?: React.ReactNode;
-}
-
-const StatCard: React.FC<StatCardProps> = ({ label, value, details, subtext, icon }) => (
-  <section className="bento-card flex flex-col justify-between overflow-hidden">
-    <div className="px-4 pt-3.5 pb-3">
-      <div className="mb-1.5 flex items-center justify-between gap-1.5">
-        <span className="truncate text-label text-[var(--label)]">{label}</span>
-        {icon && <div className="shrink-0 text-[var(--label)]">{icon}</div>}
-      </div>
-      <div className="text-stat font-semibold leading-tight tracking-[-0.02em] text-foreground tabular-nums">
-        {value}
-      </div>
-    </div>
-
-    {details && details.length > 0 ? (
-      <div className="flex flex-col gap-1 border-t border-[var(--hairline-divider)] px-4 py-2.5 text-caption">
-        {details.map((d, i) => (
-          <div key={i} className="flex items-center justify-between gap-2" title={`${d.label}: ${d.value}`}>
-            <span className="shrink-0 text-[var(--label)] select-none">{d.label}</span>
-            <span
-              className={cn(
-                'truncate text-right tabular-nums',
-                d.highlight ? 'font-medium text-success' : 'text-foreground',
-              )}
-            >
-              {d.value}
-            </span>
-          </div>
-        ))}
-      </div>
-    ) : (
-      <div className="min-h-[16px] px-4 pb-3 text-caption text-[var(--label)]">
-        {subtext || '\u00A0'}
-      </div>
-    )}
-  </section>
-);
-
-interface DistributionItemProps {
-  rank: number;
-  label: string;
-  sublabel?: string;
-  value: number;
-  max: number;
-  total: number;
-  iconType: 'project' | 'model';
-}
-
-const DistributionItem: React.FC<DistributionItemProps> = ({
-  rank,
-  label,
-  sublabel,
-  value,
-  max,
-  total,
-  iconType,
-}) => {
-  const relativePercent = max > 0 ? Math.max(3, Math.round((value / max) * 100)) : 0;
-  const sharePercent = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0';
-
+/** 设计稿 05：分段圆环（段间留缝、大段内标数值），中心为合计。 */
+const CompositionDonut: React.FC<{ series: TrendSeries[]; total: number; caption: string }> = ({ series, total, caption }) => {
+  const size = 320;
+  const r = 124;
+  const stroke = 28;
+  const gap = series.length > 1 ? 4 : 0;
+  const sum = series.reduce((acc, item) => acc + item.total, 0) || 1;
+  let angle = -90 + gap / 2;
   return (
-    <div className="flex flex-col gap-1.5 rounded-[10px] px-2.5 py-2 transition-colors hover:bg-[var(--hover)]">
-      <div className="flex min-w-0 items-center justify-between gap-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[var(--button-fill)] text-[10.5px] font-medium text-muted-foreground tabular-nums">
-            {rank}
-          </span>
-          <div className="shrink-0 text-[var(--label)]">
-            {iconType === 'project' ? <Folder size={13.5} /> : <Bot size={13.5} />}
-          </div>
-          <span
-            className={cn(
-              'truncate text-body font-medium leading-tight text-foreground select-text',
-              iconType === 'model' && 'font-mono',
-            )}
-            title={label}
-          >
-            {label}
-          </span>
-        </div>
-        <span className="shrink-0 text-body font-semibold text-foreground tabular-nums">
-          {formatTokens(value)}
-        </span>
-      </div>
-
-      <div className="flex items-center gap-3 pl-7">
-        <div className="h-[4px] flex-1 overflow-hidden rounded-full bg-[var(--button-fill)]">
-          <div
-            className="h-full rounded-full bg-primary transition-all duration-500"
-            style={{ width: `${relativePercent}%` }}
-          />
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5 text-caption text-[var(--label)] tabular-nums">
-          {sublabel && <span>{sublabel}</span>}
-          {sublabel && <span>·</span>}
-          <span className="font-medium text-foreground">{sharePercent}%</span>
-        </div>
+    <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={`${caption}，合计 ${formatTokens(total)}`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--track)" strokeWidth={stroke} opacity={series.length ? 0 : 1} />
+        {series.map(item => {
+          const sweep = Math.max(0.5, (item.total / sum) * 360 - gap);
+          const start = angle;
+          const end = Math.min(start + sweep, start + 359.5);
+          angle = end + gap;
+          const mid = start + (end - start) / 2;
+          const lx = size / 2 + r * Math.cos((mid * Math.PI) / 180);
+          const ly = size / 2 + r * Math.sin((mid * Math.PI) / 180);
+          let rotate = mid + 90;
+          if (rotate > 90 && rotate < 270) rotate -= 180;
+          return (
+            <g key={item.key}>
+              <path d={donutArc(size / 2, size / 2, r, start, end)} fill="none" stroke={item.color} strokeWidth={stroke} strokeLinecap="round" />
+              {end - start > 34 && (
+                <text x={lx} y={ly + 4} transform={`rotate(${rotate.toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})`} textAnchor="middle" fontSize="11" fontWeight="650" fill="#fff">
+                  {formatTokens(item.total)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="dp-num text-[44px] leading-none font-semibold text-foreground" style={{ letterSpacing: '-0.04em' }}>{formatTokens(total)}</span>
+        <span className="mt-2.5 text-[13px] text-muted-foreground">{caption}</span>
       </div>
     </div>
   );
 };
+
+/** 设计稿 05：每日堆叠柱（段间留缝），柱顶标合计。 */
+const DailyStackedBars: React.FC<{ buckets: TrendBucket[]; series: TrendSeries[]; values: number[][]; lastIsToday: boolean }> = ({ buckets, series, values, lastIsToday }) => {
+  const totals = values.map(row => row.reduce((acc, value) => acc + value, 0));
+  const max = Math.max(1, ...totals);
+  const dense = buckets.length > 14;
+  return (
+    <div className={cn('flex h-[180px] items-end pt-2', dense ? 'gap-1.5' : 'gap-[26px]')} role="img" aria-label="每日 Token 堆叠趋势">
+      {buckets.map((bucket, index) => {
+        const isLast = index === buckets.length - 1 && lastIsToday;
+        const segments = series
+          .map((item, column) => ({ item, value: values[index]?.[column] ?? 0 }))
+          .filter(segment => segment.value > 0)
+          .reverse();
+        return (
+          <div key={bucket.key} className="flex min-w-0 flex-1 flex-col items-center gap-2" title={`${bucket.label} · ${formatTokens(totals[index])}`}>
+            {!dense && (
+              <span className={cn('dp-num text-[11px] font-semibold', isLast ? 'text-foreground' : 'text-[var(--text-3)]')}>
+                {formatTokens(totals[index])}
+              </span>
+            )}
+            <div className="flex w-full max-w-[46px] flex-col gap-[3px]">
+              {segments.length === 0 ? (
+                <div className="h-1 rounded-[7px] bg-[var(--track)]" />
+              ) : (
+                segments.map(segment => (
+                  <div
+                    key={segment.item.key}
+                    className={dense ? 'rounded-[3px]' : 'rounded-[7px]'}
+                    style={{ height: Math.max(3, (segment.value / max) * 112), background: segment.item.color }}
+                  />
+                ))
+              )}
+            </div>
+            {(!dense || index % Math.ceil(buckets.length / 10) === 0 || isLast) ? (
+              <span className={cn('truncate text-[12px]', isLast ? 'font-semibold text-foreground' : 'font-medium text-[var(--text-3)]')}>
+                {isLast && bucket.label === todayLabel() ? '今天' : bucket.label}
+              </span>
+            ) : (
+              <span className="text-[12px]">&nbsp;</span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+function todayLabel() {
+  const now = new Date();
+  return `${now.getMonth() + 1}/${now.getDate()}`;
+}
 
 const TokenUsagePage: React.FC = () => {
   const [startDate, setStartDate] = useState(todayStr());
@@ -150,8 +140,7 @@ const TokenUsagePage: React.FC = () => {
   const [days, setDays] = useState<DailyTokenUsage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [insightView, setInsightView] = useState<InsightView>('trend');
-  const [distributionMode, setDistributionMode] = useState<'chart' | 'list'>('chart');
+  const [dimension, setDimension] = useState<'model' | 'project'>('model');
 
   const queryStartDate = allDates ? null : startDate;
   const queryEndDate = allDates ? null : endDate;
@@ -258,13 +247,6 @@ const TokenUsagePage: React.FC = () => {
     () => buildTrendBuckets(days, queryStartDate, queryEndDate ?? todayStr()),
     [days, queryStartDate, queryEndDate],
   );
-  const trendPeak = trend.buckets.reduce<(typeof trend.buckets)[number] | null>(
-    (peak, bucket) => (bucket.totalTokens > (peak?.totalTokens ?? 0) ? bucket : peak),
-    null,
-  );
-  const hasTrend = trend.buckets.length >= 2;
-  const activeInsightView: InsightView = insightView === 'trend' && !hasTrend ? 'projects' : insightView;
-  const showDistributionChart = hasTrend && distributionMode === 'chart';
   const projectTrend = useMemo(
     () => buildSeriesTrend(days, trend.buckets, trend.granularity, 'project'),
     [days, trend],
@@ -273,9 +255,8 @@ const TokenUsagePage: React.FC = () => {
     () => buildSeriesTrend(days, trend.buckets, trend.granularity, 'model'),
     [days, trend],
   );
-
-  const maxProjectTokens = mergedProjects[0]?.totalTokens ?? 0;
-  const maxModelTokens = mergedModels[0]?.totalTokens ?? 0;
+  const composition = dimension === 'model' ? modelTrend : projectTrend;
+  const lastIsToday = (queryEndDate ?? todayStr()) === todayStr() && trend.granularity === 'day';
 
   const totalCost = useMemo(() => {
     let cost = 0;
@@ -306,51 +287,45 @@ const TokenUsagePage: React.FC = () => {
     return null;
   }, [startDate, endDate, allDates]);
 
+  const rangeTitle = activeQuickRange ? RANGE_LABEL[activeQuickRange] : `${startDate.slice(5).replace('-', '/')} – ${endDate.slice(5).replace('-', '/')}`;
+  const countLabel = dimension === 'model' ? `${mergedModels.length} 个模型` : `${mergedProjects.length} 个项目`;
+
   return (
     <div className="page-layout">
       <PageHeader
-        title="Token 用量"
+        parent="Token 用量"
+        title={rangeTitle}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <DateRangePicker
-              startDate={startDate}
-              endDate={endDate}
-              allDates={allDates}
-              onChange={(start, end) => setRange(start, end)}
-            />
-            <SegmentedControl<'today' | '7days' | '30days' | 'all'>
-              size="sm"
-              label="快捷日期范围"
-              value={activeQuickRange}
-              onChange={key => {
-                if (key === 'today') setRange(todayStr(), todayStr());
-                else if (key === '7days') setRange(daysAgoStr(6), todayStr());
-                else if (key === '30days') setRange(daysAgoStr(29), todayStr());
-                else if (key === 'all') setAllDates(true);
-              }}
-              options={[
-                { id: 'today', label: '今天' },
-                { id: '7days', label: '近 7 天' },
-                { id: '30days', label: '近 30 天' },
-                { id: 'all', label: '全部' },
-              ]}
-            />
-          </div>
+          <>
+            <div className="dp-seg" role="group" aria-label="快捷日期范围">
+              {(['today', '7days', '30days', 'all'] as const).map(key => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={activeQuickRange === key}
+                  onClick={() => {
+                    if (key === 'today') setRange(todayStr(), todayStr());
+                    else if (key === '7days') setRange(daysAgoStr(6), todayStr());
+                    else if (key === '30days') setRange(daysAgoStr(29), todayStr());
+                    else setAllDates(true);
+                  }}
+                >
+                  {key === '7days' ? '7 天' : key === '30days' ? '30 天' : RANGE_LABEL[key]}
+                </button>
+              ))}
+            </div>
+            <DateRangePicker startDate={startDate} endDate={endDate} allDates={allDates} onChange={(start, end) => setRange(start, end)} />
+          </>
         }
       />
 
-      <div className="page-body gap-3.5 overflow-hidden">
-        {error && (
-          <div className="bento-card shrink-0 px-4 py-2.5 text-label text-destructive">
-            {error}
-          </div>
-        )}
+      <div className="page-scroll flex flex-col gap-[18px]">
+        {error && <div role="alert" className="bento-tip shrink-0" data-tone="warning">{error}</div>}
 
         {isLoading ? (
-          <div className="grid grid-cols-2 @min-[640px]/page:grid-cols-4 gap-3.5">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="h-28 rounded-[14px] bg-[var(--button-fill)]/70 animate-pulse" />
-            ))}
+          <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[900px]/page:grid-cols-[1.25fr_1fr]">
+            <div className="h-[440px] animate-pulse rounded-[24px] bg-[var(--track)]" />
+            <div className="h-[440px] animate-pulse rounded-[24px] bg-[var(--track)]" />
           </div>
         ) : days.length === 0 ? (
           <div className="bento-empty flex-1">
@@ -358,154 +333,59 @@ const TokenUsagePage: React.FC = () => {
           </div>
         ) : (
           <>
-            <div className="grid shrink-0 grid-cols-2 @min-[640px]/page:grid-cols-4 gap-3.5">
-              <StatCard
-                label="合计 Token"
-                value={formatTokens(totals.totalTokens)}
-                details={[
-                  { label: '输入总计', value: formatTokens(totals.inputTokens) },
-                  { label: '输出总计', value: formatTokens(totals.outputTokens) },
-                ]}
-                icon={<Sigma size={14} />}
-              />
-              <StatCard
-                label="输入 Token"
-                value={formatTokens(totals.inputTokens)}
-                details={[
-                  { label: '缓存命中', value: formatTokens(totals.cachedInputTokens) },
-                  {
-                    label: '缓存命中率',
-                    value: `${cacheRate.toFixed(1)}%`,
-                    highlight: cacheRate > 0,
-                  },
-                ]}
-                icon={<ArrowDownLeft size={14} />}
-              />
-              <StatCard
-                label="输出 Token"
-                value={formatTokens(totals.outputTokens)}
-                details={[
-                  { label: '思考推理', value: formatTokens(totals.reasoningTokens) },
-                  {
-                    label: '正文补全',
-                    value: formatTokens(Math.max(0, totals.outputTokens - totals.reasoningTokens)),
-                  },
-                ]}
-                icon={<ArrowUpRight size={14} />}
-              />
-              <StatCard
-                label="预估费用"
-                value={formatCost(totalCost)}
-                details={[
-                  { label: '计费说明', value: 'API 标准价，Astra ×2' },
-                  { label: '涉及模型', value: `${mergedModels.length} 个模型` },
-                ]}
-                icon={<CircleDollarSign size={14} />}
-              />
+            <div className="grid shrink-0 grid-cols-1 gap-[18px] @min-[900px]/page:grid-cols-[1.25fr_1fr]">
+              <section className="dp-card flex min-h-[440px] flex-col items-center justify-center gap-4 py-6 @min-[700px]/page:flex-row" aria-label="用量构成图">
+                <div className="flex flex-1 justify-center">
+                  <CompositionDonut series={composition.series} total={totals.totalTokens} caption={`Token · ${countLabel}`} />
+                </div>
+                <ul className="w-full max-w-[260px] px-6 @min-[700px]/page:w-[230px] @min-[700px]/page:pr-[26px] @min-[700px]/page:pl-0">
+                  {composition.series.map(item => (
+                    <li key={item.key} className="flex h-8 items-center gap-2 text-[13px] text-foreground">
+                      <span className="size-[9px] shrink-0 rounded-full" style={{ background: item.color }} aria-hidden="true" />
+                      <span className={cn('min-w-0 flex-1 truncate', dimension === 'model' && item.label !== '其他' && 'font-mono text-[12.5px]')} title={item.label}>{item.label}</span>
+                      <span className="dp-num shrink-0 font-semibold">{formatTokens(item.total)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <section className="dp-card flex min-h-[440px] flex-col" aria-label="构成">
+                <div className="dp-card-head">
+                  <h3>构成</h3>
+                  <div className="dp-seg" role="group" aria-label="构成维度">
+                    <button type="button" aria-pressed={dimension === 'model'} onClick={() => setDimension('model')}>模型</button>
+                    <button type="button" aria-pressed={dimension === 'project'} onClick={() => setDimension('project')}>项目</button>
+                  </div>
+                </div>
+                <div className="dp-kv mx-[22px] mt-[18px]">
+                  <div><span>输入</span><span className="dp-num">{formatTokens(totals.inputTokens)}</span></div>
+                  <div><span>缓存命中</span><span className="dp-num">{formatTokens(totals.cachedInputTokens)} · {Math.round(cacheRate)}%</span></div>
+                  <div><span>输出</span><span className="dp-num">{formatTokens(totals.outputTokens)}</span></div>
+                  <div><span>推理</span><span className="dp-num">{formatTokens(totals.reasoningTokens)}</span></div>
+                </div>
+                <div className="mx-[22px] mt-auto mb-[22px] rounded-[18px] bg-[var(--estimate-fill)] p-[18px]">
+                  <div className="text-[12.5px] text-[var(--estimate-label)]">API 价格估算</div>
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5">
+                    <span className="dp-num text-[34px] font-semibold text-foreground">{formatCost(totalCost)}</span>
+                    <span className="text-[12px] text-[var(--estimate-note)]">按 API 标准价估算，不代表订阅实际扣费</span>
+                  </div>
+                </div>
+              </section>
             </div>
 
-            <section className="bento-group flex min-h-0 flex-1 flex-col overflow-hidden p-4">
-              <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--hairline-divider)] pb-3">
-                <SegmentedControl<InsightView>
-                  size="sm"
-                  label="统计维度"
-                  value={activeInsightView}
-                  onChange={setInsightView}
-                  options={[
-                    ...(hasTrend ? [{ id: 'trend' as const, label: '用量趋势' }] : []),
-                    { id: 'projects', label: `按项目 · ${mergedProjects.length}` },
-                    { id: 'models', label: `按模型 · ${mergedModels.length}` },
-                  ]}
-                />
-                <div className="flex items-center gap-2.5">
-                  <span className="text-caption text-[var(--label)] tabular-nums">
-                    {activeInsightView === 'trend'
-                      ? trendPeak
-                        ? `${GRANULARITY_LABEL[trend.granularity]} · 峰值 ${trendPeak.label} ${formatTokens(trendPeak.totalTokens)}`
-                        : GRANULARITY_LABEL[trend.granularity]
-                      : showDistributionChart
-                        ? `${GRANULARITY_LABEL[trend.granularity]} · 前 5 名单独着色`
-                        : '按消耗占比排序'}
-                  </span>
-                  {activeInsightView !== 'trend' && hasTrend && (
-                    <div
-                      className="inline-flex items-center rounded-full p-0.5 shadow-[inset_0_0_0_1px_var(--hairline-control)]"
-                      role="group"
-                      aria-label="展示方式"
-                    >
-                      {([
-                        { id: 'chart', label: '图表', icon: ChartColumnStacked },
-                        { id: 'list', label: '排行列表', icon: List },
-                      ] as const).map(option => (
-                        <ActionTooltip key={option.id} label={option.label}>
-                          <button
-                            type="button"
-                            aria-label={option.label}
-                            aria-pressed={distributionMode === option.id}
-                            onClick={() => setDistributionMode(option.id)}
-                            className={cn(
-                              'grid size-6 cursor-pointer place-items-center rounded-full transition-colors',
-                              distributionMode === option.id
-                                ? 'bg-[var(--button-fill)] text-foreground'
-                                : 'text-muted-foreground hover:text-foreground',
-                            )}
-                          >
-                            <option.icon size={12.5} />
-                          </button>
-                        </ActionTooltip>
-                      ))}
-                    </div>
-                  )}
+            <section className="dp-card shrink-0 px-[22px] pb-4" aria-label="每日趋势">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-5">
+                <h3 className="text-[15px] font-semibold text-foreground">{trend.granularity === 'day' ? '每日趋势' : `趋势 · ${GRANULARITY_LABEL[trend.granularity]}`}</h3>
+                <div className="flex flex-wrap gap-4 text-[12px] text-muted-foreground">
+                  {modelTrend.series.slice(0, 4).map(item => (
+                    <span key={item.key} className="flex items-center gap-1.5">
+                      <i className="size-2 rounded-full" style={{ background: item.color }} aria-hidden="true" />
+                      {item.label}
+                    </span>
+                  ))}
                 </div>
               </div>
-
-              {activeInsightView === 'trend' ? (
-                <TotalTrendChart buckets={trend.buckets} granularity={trend.granularity} />
-              ) : (activeInsightView === 'projects' ? mergedProjects.length : mergedModels.length) === 0 ? (
-                <div className="flex flex-1 items-center justify-center">
-                  <p className="text-label text-muted-foreground">
-                    {activeInsightView === 'projects' ? '暂无项目数据' : '暂无模型数据'}
-                  </p>
-                </div>
-              ) : showDistributionChart ? (
-                <SeriesTrendChart
-                  key={activeInsightView}
-                  buckets={trend.buckets}
-                  {...(activeInsightView === 'projects' ? projectTrend : modelTrend)}
-                  grandTotal={totals.totalTokens}
-                  ariaLabel={activeInsightView === 'projects' ? '按项目堆叠的 Token 用量趋势' : '按模型堆叠的 Token 用量趋势'}
-                />
-              ) : activeInsightView === 'projects' ? (
-                <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1 -mr-1">
-                  {mergedProjects.map((project, idx) => (
-                    <DistributionItem
-                      key={project.projectPath}
-                      rank={idx + 1}
-                      label={project.name}
-                      sublabel={`${project.sessionCount} 会话`}
-                      value={project.totalTokens}
-                      max={maxProjectTokens}
-                      total={totals.totalTokens}
-                      iconType="project"
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1 -mr-1">
-                  {mergedModels.map((model, idx) => (
-                    <DistributionItem
-                      key={model.model}
-                      rank={idx + 1}
-                      label={model.model}
-                      sublabel={`${model.sessionCount} 会话`}
-                      value={model.totalTokens}
-                      max={maxModelTokens}
-                      total={totals.totalTokens}
-                      iconType="model"
-                    />
-                  ))}
-                </div>
-              )}
+              <DailyStackedBars buckets={trend.buckets} series={modelTrend.series} values={modelTrend.values} lastIsToday={lastIsToday} />
             </section>
           </>
         )}
