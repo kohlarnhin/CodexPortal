@@ -20,8 +20,12 @@ pub(crate) struct EventListenerState {
     epoch: Arc<AtomicU64>,
     switching: Arc<AtomicBool>,
     connection: Arc<Mutex<ListenerConnectionStatus>>,
-    // 状态查询从采样到合并写回串行执行，并发查询不会以乱序结果覆盖版本。
+    // 需要写回的状态查询从采样到合并写回串行执行，并发查询不会以乱序结果覆盖版本。
     probe_lock: tauri::async_runtime::Mutex<()>,
+    // 已完成的写回探测次数及最近结果（附账号 epoch）。排队期间已有探测完成时直接复用，
+    // 避免页面切换产生的重复查询依次等待各自的探测超时。
+    completed_probes: AtomicU64,
+    last_probe_result: Mutex<Option<(u64, AppServerStatus)>>,
 }
 
 #[derive(Default)]
@@ -103,18 +107,37 @@ pub(crate) async fn get_codex_app_server_status(
 ) -> Result<AppServerStatus, String> {
     // 监听刚断开时快照可能尚未清理，页面要求 fresh 时只信独立探测。
     // 已连接时也重新探测，以便发现 daemon 在同一 socket 上自动升级后的版本。
-    let fresh = fresh.unwrap_or(false);
+    let probe = || async {
+        tauri::async_runtime::spawn_blocking(query_app_server_status)
+            .await
+            .map_err(|error| format!("服务探测任务失败：{error}"))
+    };
+    // fresh 不读也不写快照，独立执行，不排在写回探测之后。
+    if fresh.unwrap_or(false) {
+        return probe().await;
+    }
+    let completed_at_request = state.completed_probes.load(Ordering::Acquire);
     let _probe_guard = state.probe_lock.lock().await;
+    // 排队期间已有探测完成：直接复用其结果，不再追加一次探测。
+    if state.completed_probes.load(Ordering::Acquire) != completed_at_request {
+        let epoch = state.current_epoch();
+        let cached = state.last_probe_result.lock().map_err(|_| "事件监听状态不可用")?.clone();
+        if let Some((cached_epoch, status)) = cached {
+            if Some(cached_epoch) == epoch {
+                return Ok(status);
+            }
+        }
+    }
     let before = state.snapshot_connection_id()?;
     let probe_seq = NEXT_PROBE_SEQ.fetch_add(1, Ordering::Relaxed);
-    let probe = tauri::async_runtime::spawn_blocking(query_app_server_status)
-        .await
-        .map_err(|error| format!("服务探测任务失败：{error}"))?;
-    if fresh {
-        return Ok(probe);
-    }
+    let probe = probe().await?;
     // 探测期间监听可能已完成连接，已握手的地址和状态优先。
-    state.merge_probe(before, probe_seq, probe)
+    let merged = state.merge_probe(before, probe_seq, probe)?;
+    if let Some(epoch) = state.current_epoch() {
+        *state.last_probe_result.lock().map_err(|_| "事件监听状态不可用")? = Some((epoch, merged.clone()));
+    }
+    state.completed_probes.fetch_add(1, Ordering::AcqRel);
+    Ok(merged)
 }
 
 struct EventBridge {
