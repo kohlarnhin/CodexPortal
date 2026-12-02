@@ -70,7 +70,8 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
   // 「全部会话」走分页查询，支持全文搜索。
   const [allResult, setAllResult] = useState<{ key: string; data: SessionListPage | null; error: string | null } | null>(null);
   const keyword = search.trim();
-  const allKey = JSON.stringify([keyword, page, includeSubagents, refreshKey]);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const allKey = JSON.stringify([keyword, page, includeSubagents, refreshKey, retryNonce]);
   useEffect(() => {
     if (selectedPath !== ALL) return;
     let cancelled = false;
@@ -112,8 +113,11 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
   // 过滤或同步使总数变少时，把页码收敛到有效范围。
   useEffect(() => {
     // 查询失败时保留当前页与错误，只按成功结果的总数收敛。
-    if (!listLoading && !listError && page > totalPages - 1) setPage(totalPages - 1);
-  }, [listLoading, listError, page, totalPages]);
+    // 项目视图后台重查时列表会暂时为空，此时不收敛，等有结果再判断。
+    const settled = selectedPath === ALL ? allCurrent?.data != null : sessions.sessions.length > 0;
+    if (!listLoading && !listError && settled && page > totalPages - 1) setPage(totalPages - 1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listLoading, listError, page, totalPages, allCurrent, sessions.sessions]);
 
   const openSession = useCallback((session: SessionRecord) => {
     setSelectedSession(session);
@@ -257,7 +261,23 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
                   {[1, 2, 3, 4].map(i => <div key={i} className="mx-5 my-4 h-10 animate-pulse rounded-[10px] bg-[var(--track)]" />)}
                 </div>
               ) : listError ? (
-                <div className="p-6 text-[13px] text-destructive">{listError}</div>
+                <div role="alert" className="flex flex-col items-start gap-3 p-6 text-[13px]">
+                  <span className="text-destructive">{listError}</span>
+                  <span className="flex gap-2">
+                    <button
+                      type="button"
+                      className="dp-pill h-8 px-3 text-[12.5px]"
+                      onClick={() => (selectedPath === ALL ? setRetryNonce(value => value + 1) : void sessions.loadProjectSessions(selectedPath))}
+                    >
+                      重试
+                    </button>
+                    {page > 0 && (
+                      <button type="button" className="dp-pill h-8 px-3 text-[12.5px]" onClick={() => setPage(value => Math.max(0, value - 1))}>
+                        上一页
+                      </button>
+                    )}
+                  </span>
+                </div>
               ) : listItems.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
                   <span className="text-[13.5px] font-medium text-foreground">

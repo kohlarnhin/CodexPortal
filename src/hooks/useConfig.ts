@@ -142,7 +142,8 @@ export function useConfig(live = false) {
       setError(null);
     } finally {
       saving.current = false;
-      reloadPending.current = false;
+      // 保存期间排队的刷新（成功或失败）都要补读。
+      if (reloadPending.current) void loadConfigRef.current();
     }
     notifyConfigWritten();
   };
@@ -161,7 +162,8 @@ export function useConfig(live = false) {
       setError(null);
     } finally {
       saving.current = false;
-      reloadPending.current = false;
+      // 保存期间排队的刷新（成功或失败）都要补读。
+      if (reloadPending.current) void loadConfigRef.current();
     }
     notifyConfigWritten();
   };

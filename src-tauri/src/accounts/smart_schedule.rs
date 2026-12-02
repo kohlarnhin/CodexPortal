@@ -7,6 +7,9 @@ use tauri::{Emitter, Manager, State};
 
 const SMART_SCHEDULE_KEY: &str = "smart_schedule_enabled";
 
+/// 自动切换提交时发现智能调度已关闭：调用方据此结束本轮，而不是重试候选。
+pub(crate) const SCHEDULE_OFF: &str = "智能调度已关闭，已放弃本次自动切换。";
+
 /// 开关的内存副本：0 未加载、1 开启、2 关闭。巡检只读这里，不与会话同步争抢数据库锁。
 static CACHED: AtomicU8 = AtomicU8::new(0);
 

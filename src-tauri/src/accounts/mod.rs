@@ -981,7 +981,7 @@ async fn switch_active_account_locked(
         if let Some(trigger) = trigger {
             // 派发后才关闭智能调度时，在提交前复核并放弃本次自动切换。
             if !smart_schedule::read_enabled(&db) {
-                return Ok(false);
+                return Err(smart_schedule::SCHEDULE_OFF.to_string());
             }
             let plan = scheduling::evaluate_candidates_for_trigger(&read_accounts(&db)?, excluded, Utc::now().timestamp(), trigger);
             if plan.decision.target_id() != Some(id) {
