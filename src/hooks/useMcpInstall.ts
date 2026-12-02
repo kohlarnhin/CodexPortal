@@ -12,7 +12,10 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
   const [status, setStatus] = useState<McpInstallStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [pendingAction, setPendingAction] = useState<McpAction | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // 操作错误与读取错误分开保存：回读只更新读取错误，不会抹掉安装/卸载失败提示。
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const error = actionError ?? loadError;
   const busy = useRef(false);
 
   const isInstalling = pendingAction === 'install';
@@ -33,14 +36,16 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
     if (!open) {
       setIsLoading(true);
       setStatus(null);
-      setError(null);
+      setActionError(null);
+      setLoadError(null);
       return;
     }
 
     let disposed = false;
     setIsLoading(true);
     setStatus(null);
-    setError(null);
+    setActionError(null);
+    setLoadError(null);
     const load = async () => {
       const request = ++version.current;
       const current = () => !disposed && request === version.current;
@@ -48,10 +53,9 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
         const value = await invoke<McpInstallStatus>(`get_${channel}_mcp_status`);
         if (!current()) return;
         setStatus(value);
-        // 只清除读取错误，保留安装/卸载失败的提示。
-        setError(previous => (previous?.startsWith(LOAD_ERROR_PREFIX) ? null : previous));
-      } catch (loadError) {
-        if (current()) setError(`${LOAD_ERROR_PREFIX}${String(loadError)}`);
+        setLoadError(null);
+      } catch (readError) {
+        if (current()) setLoadError(`${LOAD_ERROR_PREFIX}${String(readError)}`);
       } finally {
         if (current()) setIsLoading(false);
       }
@@ -76,19 +80,26 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
     reloadPending.current = false;
     version.current += 1; // 作废操作前发出的读取。
     setPendingAction(action);
-    setError(null);
+    setActionError(null);
     try {
-      await invoke(`${action}_${channel}_mcp`);
-    } catch (actionError) {
-      setError(String(actionError));
+      try {
+        await invoke(`${action}_${channel}_mcp`);
+        // 写入成功立即通知其他界面（MCP 列表）刷新。
+        notifyConfigWritten();
+      } catch (failure) {
+        setActionError(String(failure));
+      }
+      // 回读完成前保持忙碌，避免按旧状态再次触发操作。
+      reloadPending.current = false;
+      await loadRef.current();
     } finally {
       busy.current = false;
       setPendingAction(null);
     }
-    // 无论成败都按最新文件重读一次，并通知其他界面。
-    reloadPending.current = false;
-    await loadRef.current();
-    notifyConfigWritten();
+    if (reloadPending.current) {
+      reloadPending.current = false;
+      void loadRef.current();
+    }
   };
 
   const install = () => run('install');

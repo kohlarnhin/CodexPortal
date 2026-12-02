@@ -114,10 +114,10 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
   useEffect(() => {
     // 查询失败时保留当前页与错误，只按成功结果的总数收敛。
     // 项目视图后台重查时列表会暂时为空，此时不收敛，等有结果再判断。
-    const settled = selectedPath === ALL ? allCurrent?.data != null : sessions.sessions.length > 0;
+    const settled = selectedPath === ALL ? allCurrent?.data != null : sessions.sessionsSettled;
     if (!listLoading && !listError && settled && page > totalPages - 1) setPage(totalPages - 1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listLoading, listError, page, totalPages, allCurrent, sessions.sessions]);
+  }, [listLoading, listError, page, totalPages, allCurrent, sessions.sessionsSettled]);
 
   const openSession = useCallback((session: SessionRecord) => {
     setSelectedSession(session);
@@ -272,7 +272,10 @@ const SessionsPage: React.FC<SessionsPageProps> = ({ detailContainer }) => {
                       重试
                     </button>
                     {page > 0 && (
-                      <button type="button" className="dp-pill h-8 px-3 text-[12.5px]" onClick={() => setPage(value => Math.max(0, value - 1))}>
+                      <button type="button" className="dp-pill h-8 px-3 text-[12.5px]" onClick={() => {
+                        setPage(value => Math.max(0, value - 1));
+                        if (selectedPath !== ALL) void sessions.loadProjectSessions(selectedPath);
+                      }}>
                         上一页
                       </button>
                     )}
