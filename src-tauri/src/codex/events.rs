@@ -44,7 +44,8 @@ impl ListenerConnectionStatus {
 static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 
 impl EventListenerState {
-    fn app_server_status(&self) -> Result<Option<AppServerStatus>, String> {
+    /// 当前账号上下文下的监听快照及其连接 ID。
+    fn app_server_status(&self) -> Result<Option<(u64, AppServerStatus)>, String> {
         let connection = self.connection.lock().map_err(|_| "事件监听状态不可用")?;
         let epoch = self.epoch.load(Ordering::Acquire);
         Ok(connection
@@ -53,7 +54,37 @@ impl EventListenerState {
             .filter(|(snapshot_epoch, _, _)| {
                 *snapshot_epoch == epoch && !self.switching.load(Ordering::Acquire)
             })
-            .map(|(_, _, status)| status.clone()))
+            .map(|(_, id, status)| (*id, status.clone())))
+    }
+
+    /// 把探测确认的状态写回同一连接的快照；连接已更换时不写。
+    fn update_snapshot_of(&self, connection_id: u64, status: AppServerStatus) -> Result<(), String> {
+        let mut connection = self.connection.lock().map_err(|_| "事件监听状态不可用")?;
+        if let Some((_, id, snapshot)) = connection.snapshot.as_mut() {
+            if *id == connection_id {
+                *snapshot = status;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// 合并监听快照与探测结果。返回合并状态，以及可安全写回快照的连接 ID：
+/// 只有探测前后是同一连接时，探测到的版本才属于该连接；
+/// 探测期间监听已重连时，新连接自己的握手结果优先，不用较早的探测覆盖。
+fn merge_snapshot_with_probe(
+    before: Option<u64>,
+    after: Option<(u64, AppServerStatus)>,
+    probe: AppServerStatus,
+) -> (AppServerStatus, Option<u64>) {
+    match after {
+        Some((id, status)) if Some(id) == before => {
+            let merged = AppServerStatus::merge_listener(Some(status), probe);
+            let write_back = (merged.running == Some(true)).then_some(id);
+            (merged, write_back)
+        }
+        Some((_, status)) if status.running == Some(true) => (status, None),
+        other => (AppServerStatus::merge_listener(other.map(|(_, status)| status), probe), None),
     }
 }
 
@@ -65,14 +96,19 @@ pub(crate) async fn get_codex_app_server_status(
     // 监听刚断开时快照可能尚未清理，页面要求 fresh 时只信独立探测。
     // 已连接时也重新探测，以便发现 daemon 在同一 socket 上自动升级后的版本。
     let fresh = fresh.unwrap_or(false);
+    let before = state.app_server_status()?.map(|(id, _)| id);
     let probe = tauri::async_runtime::spawn_blocking(query_app_server_status)
         .await
         .map_err(|error| format!("服务探测任务失败：{error}"))?;
     if fresh {
         return Ok(probe);
     }
-    // 探测期间监听可能已完成连接，已握手的地址和状态优先。
-    Ok(AppServerStatus::merge_listener(state.app_server_status()?, probe))
+    let (merged, write_back) = merge_snapshot_with_probe(before, state.app_server_status()?, probe);
+    // 写回后，之后某次探测失败也不会退回旧版本。
+    if let Some(id) = write_back {
+        state.update_snapshot_of(id, merged.clone())?;
+    }
+    Ok(merged)
 }
 
 struct EventBridge {
@@ -605,7 +641,7 @@ pub(crate) fn report_codex_listener_event(report: ListenerReport) {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppServerStatus, ListenerConnectionStatus};
+    use super::{merge_snapshot_with_probe, AppServerStatus, ListenerConnectionStatus};
 
     fn running() -> AppServerStatus {
         let mut status = AppServerStatus::default();
@@ -623,5 +659,34 @@ mod tests {
         assert!(status.snapshot.as_ref().is_some_and(|(_, id, _)| *id == 2));
         status.clear_snapshot_of(2);
         assert!(status.snapshot.is_none());
+    }
+
+    #[test]
+    fn probe_version_is_written_back_only_for_same_connection() {
+        let old = AppServerStatus::running_for_test("/sock", "0.171.0");
+        let upgraded = AppServerStatus::running_for_test("/sock", "0.172.0");
+
+        // 同一连接：采用探测到的新版本，并允许写回快照。
+        let (merged, write_back) =
+            merge_snapshot_with_probe(Some(7), Some((7, old.clone())), upgraded.clone());
+        assert_eq!(merged.version_for_test(), Some("0.172.0"));
+        assert_eq!(write_back, Some(7));
+
+        // 写回后探测失败，仍保持新版本而不回退。
+        let mut snapshot = ListenerConnectionStatus::default();
+        snapshot.set_snapshot(0, 7, merged);
+        let current = snapshot.snapshot.clone().map(|(_, id, status)| (id, status));
+        let (merged, _) = merge_snapshot_with_probe(Some(7), current, AppServerStatus::default());
+        assert_eq!(merged.version_for_test(), Some("0.172.0"));
+    }
+
+    #[test]
+    fn earlier_probe_does_not_override_reconnected_listener() {
+        let reconnected = AppServerStatus::running_for_test("/sock", "0.173.0");
+        let stale_probe = AppServerStatus::running_for_test("/sock", "0.172.0");
+        let (merged, write_back) =
+            merge_snapshot_with_probe(Some(7), Some((8, reconnected)), stale_probe);
+        assert_eq!(merged.version_for_test(), Some("0.173.0"));
+        assert_eq!(write_back, None);
     }
 }
