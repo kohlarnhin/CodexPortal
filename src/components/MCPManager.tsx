@@ -348,13 +348,12 @@ export default function MCPManager() {
                 <div
                   key={key}
                   className={cn(
-                    'bento-card group flex min-h-[144px] min-w-0 flex-col justify-between overflow-hidden transition-opacity',
-                    !isActive && 'opacity-60 hover:opacity-85 has-[:focus-visible]:opacity-100',
+                    'bento-card group flex min-h-[144px] min-w-0 flex-col justify-between overflow-hidden',
                   )}
                 >
                   <div className="px-5 pt-5 pb-4">
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <div className={cn('flex min-w-0 flex-1 items-center gap-3 transition-opacity', !isActive && 'opacity-55 group-hover:opacity-85')}>
                         <div className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-[var(--button-fill)] text-muted-foreground">
                           {isHttp ? <Globe size={17} /> : <Terminal size={17} />}
                         </div>
@@ -384,7 +383,7 @@ export default function MCPManager() {
                       </div>
                     </div>
 
-                    <div className="mt-3.5 rounded-[10px] bg-muted/65 px-3 py-2 dark:bg-white/[0.04]">
+                    <div className={cn('mt-3.5 rounded-[10px] bg-muted/65 px-3 py-2 transition-opacity dark:bg-white/[0.04]', !isActive && 'opacity-55 group-hover:opacity-85')}>
                       <p className="truncate font-mono text-label text-muted-foreground select-text" title={commandDisplay}>
                         {commandDisplay}
                       </p>
@@ -392,7 +391,7 @@ export default function MCPManager() {
                   </div>
 
                   <div className="mt-auto flex items-center justify-between gap-3 border-t border-[var(--hairline-divider)] px-5 py-2.5">
-                    <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
+                    <span className={cn('inline-flex items-center gap-1.5 text-caption text-muted-foreground transition-opacity', !isActive && 'opacity-70 group-hover:opacity-100')}>
                       <span
                         className="bento-status-dot"
                         data-tone={isActive ? 'running' : 'idle'}
