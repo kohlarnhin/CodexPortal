@@ -330,16 +330,25 @@ pub(crate) fn save_codex_live_usage(
     Ok(())
 }
 
+// 账号上下文（switching、epoch）在快照锁内更新，与状态查询的校验与合并互斥，
+// 查询不会在切换中途以旧 epoch 通过校验。
 pub(crate) fn pause_for_account_switch(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<EventListenerState>() {
+        let _connection = state.connection.lock();
         state.switching.store(true, Ordering::Release);
         state.epoch.fetch_add(1, Ordering::AcqRel);
+        if let Ok(mut last_probe) = state.last_probe.lock() {
+            *last_probe = None;
+        }
     }
 }
 
 pub(crate) fn resume_after_account_switch(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<EventListenerState>() {
-        state.switching.store(false, Ordering::Release);
+        {
+            let _connection = state.connection.lock();
+            state.switching.store(false, Ordering::Release);
+        }
         if let Ok(context) = get_codex_event_context(app.clone(), state) {
             let _ = app.emit("codex-account-context", context);
         }
