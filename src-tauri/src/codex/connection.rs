@@ -78,6 +78,11 @@ impl AppServerStatus {
     }
 
     #[cfg(test)]
+    pub(super) fn clear_socket_path_for_test(&mut self) {
+        self.socket_path = None;
+    }
+
+    #[cfg(test)]
     pub(super) fn version_for_test(&self) -> Option<&str> {
         self.version.as_deref()
     }
@@ -85,7 +90,8 @@ impl AppServerStatus {
     /// daemon 可能在同一 socket 上自动升级：探测确认同一地址运行且带版本时采用其版本。
     /// 返回是否采用。
     pub(super) fn adopt_probe_version(&mut self, probe: &Self) -> bool {
-        if probe.running != Some(true) || probe.socket_path != self.socket_path {
+        // 双方都必须给出实际 socket 地址；地址缺失时无法确认版本属于当前监听连接。
+        if probe.running != Some(true) || self.socket_path.is_none() || probe.socket_path != self.socket_path {
             return false;
         }
         match probe.version.as_ref() {

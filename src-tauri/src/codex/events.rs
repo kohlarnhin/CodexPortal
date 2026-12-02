@@ -20,6 +20,8 @@ pub(crate) struct EventListenerState {
     epoch: Arc<AtomicU64>,
     switching: Arc<AtomicBool>,
     connection: Arc<Mutex<ListenerConnectionStatus>>,
+    // 状态查询从采样到合并写回串行执行，并发查询不会以乱序结果覆盖版本。
+    probe_lock: tauri::async_runtime::Mutex<()>,
 }
 
 #[derive(Default)]
@@ -102,6 +104,7 @@ pub(crate) async fn get_codex_app_server_status(
     // 监听刚断开时快照可能尚未清理，页面要求 fresh 时只信独立探测。
     // 已连接时也重新探测，以便发现 daemon 在同一 socket 上自动升级后的版本。
     let fresh = fresh.unwrap_or(false);
+    let _probe_guard = state.probe_lock.lock().await;
     let before = state.snapshot_connection_id()?;
     let probe_seq = NEXT_PROBE_SEQ.fetch_add(1, Ordering::Relaxed);
     let probe = tauri::async_runtime::spawn_blocking(query_app_server_status)
@@ -706,6 +709,19 @@ mod tests {
         // 第一次探测不会把失败快照改写为运行中，之后探测到停止时不再显示运行中。
         let merged = status.merge_probe(Some(0), Some(7), 2, not_running());
         assert_ne!(merged.running, Some(true));
+    }
+
+    #[test]
+    fn version_is_not_adopted_without_a_confirmed_socket_path() {
+        let mut status = ListenerConnectionStatus::default();
+        let mut listener = AppServerStatus::default();
+        listener.running = Some(true);
+        status.set_snapshot(0, 7, listener);
+        // 探测运行中且带版本，但双方都没有 socket 地址：不采用版本。
+        let mut probe = running("0.172.0");
+        probe.clear_socket_path_for_test();
+        let merged = status.merge_probe(Some(0), Some(7), 1, probe);
+        assert_eq!(merged.version_for_test(), None);
     }
 
     #[test]
