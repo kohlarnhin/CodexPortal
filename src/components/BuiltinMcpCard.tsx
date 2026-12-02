@@ -52,7 +52,12 @@ function ChannelRow({ name, installation }: { name: string; installation: Return
 export function BuiltinMcpCard() {
   const codex = useMcpInstall('codex', true);
   const claude = useMcpInstall('claude', true);
-  const errorText = codex.error || claude.error;
+  // 各渠道错误分别标注，避免一个渠道的读取错误遮住另一个渠道的操作错误。
+  const errors = [
+    codex.error ? `Codex：${codex.error}` : null,
+    claude.error ? `Claude Code：${claude.error}` : null,
+  ].filter(Boolean) as string[];
+  const errorText = errors.length > 0 ? errors.join('\n') : null;
   const next = codex.canInstall ? { name: 'Codex', run: codex.install, busy: codex.isInstalling }
     : claude.canInstall ? { name: 'Claude Code', run: claude.install, busy: claude.isInstalling }
     : null;
@@ -71,7 +76,7 @@ export function BuiltinMcpCard() {
         <ChannelRow name="Codex" installation={codex} />
         <ChannelRow name="Claude Code" installation={claude} />
       </div>
-      {errorText && <p role="alert" className="mt-2 break-words text-[12px] text-destructive">{errorText}</p>}
+      {errorText && <p role="alert" className="mt-2 whitespace-pre-line break-words text-[12px] text-destructive">{errorText}</p>}
       {next ? (
         <button type="button" className="dp-btn mt-4 h-11 w-full" disabled={next.busy} onClick={() => void next.run()}>
           {next.busy ? '安装中…' : `安装到 ${next.name}`}
