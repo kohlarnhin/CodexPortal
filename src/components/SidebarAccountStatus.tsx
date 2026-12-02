@@ -30,15 +30,19 @@ const MiniMeter = ({ window, kind }: { window: AccountUsageWindow; kind: 'primar
       <div className="flex items-center justify-between gap-2 text-[11.5px] leading-4">
         <span className="truncate text-[var(--label)]">{label}</span>
         <span className="shrink-0 font-medium tabular-nums text-foreground">
-          {remaining === null ? '—' : `${Math.round(remaining)}%`}
+          {remaining === null ? '—' : `剩余 ${Math.round(remaining)}%`}
         </span>
       </div>
       <div
-        role="progressbar"
-        aria-label={`${label}剩余`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={remaining ?? undefined}
+        {...(remaining === null
+          ? { role: 'img', 'aria-label': `${label}：额度未知` }
+          : {
+              role: 'meter',
+              'aria-label': `${label}剩余`,
+              'aria-valuemin': 0,
+              'aria-valuemax': 100,
+              'aria-valuenow': Math.round(remaining),
+            })}
         className="mt-1 h-[5px] overflow-hidden rounded-full bg-[var(--track)]"
       >
         <div
@@ -96,7 +100,7 @@ const SidebarAccountStatus: React.FC<SidebarAccountStatusProps> = ({
       className="bento-card w-full cursor-pointer rounded-[16px] px-3.5 py-3 text-left outline-none transition-colors hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-ring/25"
     >
       <div className="flex min-w-0 items-center gap-2">
-        <AccountAvatar name={account.name} size={28} />
+        <AccountAvatar name={getDisplayedEmail(account.name, isEmailMaskingEnabled)} seed={account.id} size={28} />
         <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-foreground">
           {getDisplayedEmail(account.name, isEmailMaskingEnabled)}
         </span>

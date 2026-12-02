@@ -20,6 +20,7 @@ function hashKey(key: string): number {
 
 export function getAvatarLetter(name: string | null | undefined): string | null {
   const ch = (name || '').trim().charAt(0).toUpperCase();
+  // 脱敏后首字符为 * 时不显示字母
   return /^[A-Z0-9]$/.test(ch) ? ch : null;
 }
 
@@ -33,7 +34,7 @@ interface AccountAvatarProps {
 
 export const AccountAvatar: React.FC<AccountAvatarProps> = ({ name, seed, size = 40, className }) => {
   const letter = getAvatarLetter(name);
-  const palette = PALETTES[hashKey((seed || name || '').toLowerCase()) % PALETTES.length];
+  const palette = PALETTES[hashKey(seed || name || '') % PALETTES.length];
   return (
     <span
       aria-hidden="true"

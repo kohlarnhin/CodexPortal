@@ -118,7 +118,7 @@ const AccountCard: React.FC<AccountCardProps> = ({
         <div className="mb-3.5 flex flex-col items-start justify-between gap-2.5 @min-[480px]/card:flex-row @min-[480px]/card:items-center">
           <div className="flex w-full min-w-0 items-center gap-2 @min-[480px]/card:w-auto @min-[480px]/card:flex-1">
             <span className={cn('relative shrink-0', !account.enabled && 'opacity-50 grayscale')}>
-              <AccountAvatar name={account.name} size={32} />
+              <AccountAvatar name={getDisplayedEmail(account.name, isEmailMaskingEnabled)} seed={account.id} size={32} />
               {isActive && (
                 <span
                   className="bento-status-dot absolute -right-0.5 -bottom-0.5 ring-2 ring-[var(--card)]"
