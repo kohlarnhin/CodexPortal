@@ -31,7 +31,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
         if (!disabled) onToggle();
       }}
       className={cn(
-        'bento-switch inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-45',
+        'bento-switch inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-45',
         isSm ? 'h-[18px] w-[32px]' : 'h-[22px] w-[38px]',
       )}
     >

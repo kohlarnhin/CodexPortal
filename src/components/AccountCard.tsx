@@ -13,6 +13,7 @@ import {
   formatUsageSyncedAt,
   formatUsageWindowLabel,
   getRemainingPercent,
+  formatPercentLabel,
   getUsageTone,
 } from '../utils/accountUsage';
 import { ChartLine, FileText, LoaderCircle, PenLine, Power, PowerOff, RefreshCw, Trash2, Zap } from 'lucide-react';
@@ -46,7 +47,7 @@ const CompactUsageMeter = ({
           {formatUsageWindowLabel(window, kind)}
         </span>
         <span className="shrink-0 text-label font-semibold text-foreground tabular-nums">
-          {remainingPercent === null ? '未知' : `${Math.round(remainingPercent)}%`}
+          {remainingPercent === null ? '未知' : formatPercentLabel(remainingPercent)}
         </span>
       </div>
       <div className="h-[5px] overflow-hidden rounded-full bg-[var(--track)]">

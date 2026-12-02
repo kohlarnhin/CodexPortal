@@ -30,7 +30,7 @@ const PLAN_FILTER_LABELS: Record<string, string> = {
 const filterChipClass = (active: boolean) =>
   `inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors cursor-pointer ${
     active
-      ? 'button-glass text-foreground font-semibold'
+      ? 'button-glass text-foreground'
       : 'border border-transparent bg-[var(--track)] text-muted-foreground hover:text-foreground'
   }`;
 
@@ -214,7 +214,7 @@ const AccountList: React.FC<AccountListProps> = ({
               aria-pressed={planFilter === null}
               className={filterChipClass(planFilter === null)}
             >
-              {planFilter === null && <Check size={12} strokeWidth={2.6} aria-hidden="true" className="-ml-0.5" />}
+              <Check size={12} strokeWidth={2.6} aria-hidden="true" className={`-ml-0.5 ${planFilter === null ? '' : 'opacity-0'}`} />
               全部
               <span className="opacity-65 tabular-nums">{eligibleAccounts.length}</span>
             </button>
@@ -230,7 +230,7 @@ const AccountList: React.FC<AccountListProps> = ({
                     aria-pressed={planFilter === plan}
                     className={filterChipClass(planFilter === plan)}
                   >
-                    {planFilter === plan && <Check size={12} strokeWidth={2.6} aria-hidden="true" className="-ml-0.5" />}
+                    <Check size={12} strokeWidth={2.6} aria-hidden="true" className={`-ml-0.5 ${planFilter === plan ? '' : 'opacity-0'}`} />
                     {label}
                     <span className="opacity-65 tabular-nums">{planCounts[plan]}</span>
                   </button>
