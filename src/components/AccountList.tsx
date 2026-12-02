@@ -30,8 +30,8 @@ const PLAN_FILTER_LABELS: Record<string, string> = {
 const filterChipClass = (active: boolean) =>
   `inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors cursor-pointer ${
     active
-      ? 'bg-primary text-primary-foreground'
-      : 'button-neutral text-muted-foreground hover:text-foreground'
+      ? 'button-glass text-foreground font-semibold'
+      : 'border border-transparent bg-[var(--track)] text-muted-foreground hover:text-foreground'
   }`;
 
 interface AccountListProps {

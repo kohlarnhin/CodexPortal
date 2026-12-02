@@ -9,9 +9,9 @@
 
   --surface: #ffffff;
   --background: #ffffff;
-  --foreground: #1d1d1f;
+  --foreground: #111113;
   --card: #ffffff;
-  --card-foreground: #1d1d1f;
+  --card-foreground: #111113;
   --popover: #ffffff;
   --popover-foreground: #1d1d1f;
   --primary: #1d1d1f;
@@ -19,8 +19,8 @@
   --primary-hover: #303032;
   --secondary: #f0f0f2;
   --secondary-foreground: #1d1d1f;
-  --muted: #f5f5f7;
-  --muted-foreground: #6e6e73;
+  --muted: #f8f8f9;
+  --muted-foreground: #6b6b73;
   --accent: rgba(0, 0, 0, 0.035);
   --accent-foreground: #1d1d1f;
   --border: rgba(0, 0, 0, 0.08);
@@ -35,24 +35,36 @@
 
   /* Bento 表面、按钮、发丝边与阴影 token */
   --panel-edge: rgba(0, 0, 0, 0.14);
-  --card-border: rgba(0, 0, 0, 0.10);
-  --line: rgba(0, 0, 0, 0.06);
+  --card-border: rgba(17, 17, 19, 0.13);
+  --line: rgba(17, 17, 19, 0.08);
   --control-line: rgba(0, 0, 0, 0.14);
-  --selected-line: rgba(0, 0, 0, 0.28);
+  --selected-line: rgba(17, 17, 19, 0.2);
   --hover: rgba(0, 0, 0, 0.028);
-  --button-fill: #f0f0f2;
-  --button-hover: #e8e8ed;
-  --label: #86868b;
-  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-  --card-selected-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
+  --button-fill: #f4f4f5;
+  --button-hover: #ececef;
+  --label: #a1a1aa;
+  --card-shadow: 0 1px 2px rgba(17, 17, 19, 0.025);
+  --card-selected-shadow: 0 1px 2px rgba(17, 17, 19, 0.035), 0 8px 24px -14px rgba(17, 17, 19, 0.16);
+
+  /* iOS 轻玻璃：按钮、选中态（中性，不带色相） */
+  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(250, 250, 251, 0.78));
+  --glass-fill-hover: linear-gradient(180deg, #ffffff, rgba(246, 246, 248, 0.9));
+  --glass-border: rgba(17, 17, 19, 0.07);
+  --glass-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(17, 17, 19, 0.035), 0 4px 12px -6px rgba(17, 17, 19, 0.07);
+  --track: #f4f4f5;
+  --tip-foreground: #3f3f46;
+
+  /* 数据色：5 小时橙、每周靛 */
+  --usage-primary: linear-gradient(90deg, #fdba74, #f97316 60%, #f43f5e);
+  --usage-secondary: linear-gradient(90deg, #c4b5fd, #6366f1);
   --selected-shadow: inset 0 0 0 1px var(--hairline-selection), 0 1px 3px rgba(0, 0, 0, 0.07);
   --segment-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.11), 0 1px 3px rgba(0, 0, 0, 0.08);
   --popup-shadow: 0 12px 34px rgba(0, 0, 0, 0.13);
-  --dialog-overlay: rgba(0, 0, 0, 0.14);
+  --dialog-overlay: rgba(255, 255, 255, 0.55);
 
   /* 克制的状态语义色（Apple HIG / Bento） */
   --success: #34c759;
-  --warning: #ff9f0a;
+  --warning: #f59e0b;
   --destructive: #ff3b30;
   --info: #007aff;
 
@@ -70,50 +82,57 @@
 
 :root.dark {
   color-scheme: dark;
-  --surface: #1c1c1e;
-  --background: #1c1c1e;
-  --foreground: #f0f0f2;
-  --card: #1c1c1e;
-  --card-foreground: #f0f0f2;
-  --popover: #242426;
-  --popover-foreground: #f0f0f2;
+  --surface: #121214;
+  --background: #121214;
+  --foreground: #f4f4f5;
+  --card: #18181b;
+  --card-foreground: #f4f4f5;
+  --popover: #1f1f23;
+  --popover-foreground: #f4f4f5;
   --primary: #f0f0f2;
   --primary-foreground: #1c1c1e;
   --primary-hover: #dedee0;
   --secondary: #303032;
   --secondary-foreground: #f0f0f2;
-  --muted: #262629;
-  --muted-foreground: #adadb2;
+  --muted: #1f1f23;
+  --muted-foreground: #a1a1aa;
   --accent: rgba(255, 255, 255, 0.06);
   --accent-foreground: #f0f0f2;
   --border: rgba(255, 255, 255, 0.12);
   --input: rgba(255, 255, 255, 0.22);
   --ring: #ffffff;
 
-  --sidebar: #1c1c1e;
+  --sidebar: #121214;
   --sidebar-foreground: #f0f0f2;
   --sidebar-accent: rgba(255, 255, 255, 0.055);
   --sidebar-accent-foreground: #f0f0f2;
   --sidebar-border: rgba(255, 255, 255, 0.10);
 
   --panel-edge: rgba(255, 255, 255, 0.14);
-  --card-border: rgba(255, 255, 255, 0.14);
-  --line: rgba(255, 255, 255, 0.10);
+  --card-border: rgba(255, 255, 255, 0.11);
+  --line: rgba(255, 255, 255, 0.09);
   --control-line: rgba(255, 255, 255, 0.22);
   --selected-line: rgba(255, 255, 255, 0.34);
   --hover: rgba(255, 255, 255, 0.055);
-  --button-fill: #303032;
-  --button-hover: #3b3b3d;
-  --label: #adadb2;
+  --button-fill: #26262b;
+  --button-hover: #2e2e33;
+  --label: #71717a;
+
+  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+  --glass-fill-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.08));
+  --glass-border: rgba(255, 255, 255, 0.10);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 16px -8px rgba(0, 0, 0, 0.6);
+  --track: #26262b;
+  --tip-foreground: #e4e4e7;
   --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
   --card-selected-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
   --selected-shadow: inset 0 0 0 1px var(--hairline-selection), 0 1px 3px rgba(0, 0, 0, 0.32);
   --segment-shadow: var(--selected-shadow);
   --popup-shadow: 0 12px 34px rgba(0, 0, 0, 0.38);
-  --dialog-overlay: rgba(0, 0, 0, 0.38);
+  --dialog-overlay: rgba(9, 9, 11, 0.55);
 
-  --success: #30d158;
-  --warning: #ffd60a;
+  --success: #34c759;
+  --warning: #fbbf24;
   --destructive: #ff453a;
   --info: #0a84ff;
 
@@ -282,7 +301,7 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
   .bento-card {
     position: relative;
     border: 1px solid var(--hairline-card);
-    border-radius: 14px;
+    border-radius: 20px;
     background-color: var(--card);
   }
 
@@ -332,15 +351,42 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
   }
 
   /* 按钮与行内胶囊 */
-  .button-neutral {
-    border: 0;
-    background: var(--button-fill);
+  .button-neutral,
+  .button-glass {
+    border: 1px solid var(--glass-border);
+    background: var(--glass-fill);
+    box-shadow: var(--glass-shadow);
     color: var(--foreground);
+    -webkit-backdrop-filter: blur(16px) saturate(170%);
+    backdrop-filter: blur(16px) saturate(170%);
   }
 
-  .button-neutral:hover:enabled {
-    background: var(--button-hover);
+  .button-neutral:hover:enabled,
+  .button-glass:hover:enabled {
+    background: var(--glass-fill-hover);
   }
+
+  /* 提示条：浅色/深色文字都用中性色，彩色只留给图标与极淡底色 */
+  .bento-tip {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    border-radius: 14px;
+    padding: 12px 14px;
+    color: var(--tip-foreground);
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+
+  .bento-tip[data-tone="warning"] { background: color-mix(in srgb, var(--warning) 10%, transparent); }
+  .bento-tip[data-tone="danger"] { background: color-mix(in srgb, var(--destructive) 10%, transparent); }
+  .bento-tip[data-tone="info"],
+  .bento-tip:not([data-tone]) { background: var(--muted); }
+
+  /* 额度数据色填充 */
+  .usage-fill[data-kind="primary"] { background: var(--usage-primary); }
+  .usage-fill[data-kind="secondary"] { background: var(--usage-secondary); }
+  .usage-fill[data-tone="danger"] { background: var(--destructive); }
 
   .bento-tag {
     display: inline-flex;
@@ -410,7 +456,7 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
   .bento-dialog {
     border: 1px solid var(--hairline-card);
     color: var(--foreground);
-    background: var(--surface);
+    background: var(--popover);
     box-shadow: var(--popup-shadow);
   }
 
@@ -419,7 +465,12 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
   }
 
   .bento-dialog {
-    border-radius: 18px;
+    border-radius: 24px;
+  }
+
+  .dialog-overlay {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 
   .bento-choice-row {
@@ -441,29 +492,37 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
 
   .bento-choice-row[aria-selected="true"] {
     color: var(--foreground);
-    box-shadow: inset 0 0 0 1px var(--hairline-selection);
+    background: var(--glass-fill);
+    box-shadow: inset 0 0 0 1px var(--glass-border), var(--glass-shadow);
     font-weight: 600;
   }
 
   /* 开关 */
   .bento-switch {
     border: 0;
-    background: var(--surface);
+    background: var(--track);
     box-shadow: inset 0 0 0 1px var(--hairline-control);
     padding: 2px;
   }
 
   .bento-switch > span {
-    background: var(--primary);
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
   }
 
-  .bento-switch[data-state="checked"] {
-    background: var(--primary);
+  :root.dark .bento-switch > span {
+    background: #a1a1aa;
     box-shadow: none;
   }
 
-  .bento-switch[data-state="checked"] > span {
-    background: var(--primary-foreground);
+  .bento-switch[data-state="checked"] {
+    background: var(--success);
+    box-shadow: none;
+  }
+
+  .bento-switch[data-state="checked"] > span,
+  :root.dark .bento-switch[data-state="checked"] > span {
+    background: #ffffff;
   }
 
   /* 分段控件（Bento 胶囊轨道 + 滑动白胶囊） */
@@ -473,8 +532,7 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
     align-items: center;
     padding: 3px;
     border-radius: 999px;
-    background-color: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--hairline-control);
+    background-color: var(--track);
     isolation: isolate;
     user-select: none;
   }
@@ -485,8 +543,9 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
     bottom: 3px;
     left: 0;
     border-radius: 999px;
-    background-color: var(--surface);
-    box-shadow: var(--segment-shadow);
+    border: 1px solid var(--glass-border);
+    background: var(--glass-fill);
+    box-shadow: var(--glass-shadow);
     pointer-events: none;
     transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
   }
@@ -549,8 +608,8 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
   }
 
   .sidebar-nav-surface[data-selected="true"] {
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--hairline-selection);
+    background: var(--glass-fill);
+    box-shadow: inset 0 0 0 1px var(--glass-border), var(--glass-shadow);
     font-weight: 600;
     color: var(--foreground);
   }
@@ -562,13 +621,13 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
     flex: none;
     place-items: center;
     border-radius: 8px;
-    background: var(--button-fill);
+    background: transparent;
     color: var(--muted-foreground);
     transition: background-color 140ms ease, color 140ms ease;
   }
 
   .sidebar-nav-surface[data-selected="true"] .sidebar-nav-icon {
-    background: var(--button-fill);
+    background: transparent;
     color: var(--foreground);
   }
 
@@ -821,3 +880,13 @@ pre {
     scale: none;
   }
 }
+
+/* 深色模式：提示/告警容器内文字统一用浅色，彩色只留给图标与底色 */
+:root.dark :is([role="alert"], .bento-tip) :is(.text-warning, .text-destructive),
+:root.dark :is([role="alert"], .bento-tip):is(.text-warning, .text-destructive) {
+  color: var(--tip-foreground);
+}
+
+:root.dark :is([role="alert"], .bento-tip) svg.text-warning { color: var(--warning); }
+:root.dark :is([role="alert"], .bento-tip) svg.text-destructive { color: var(--destructive); }
+:root.dark .text-warning { color: #fcd34d; }

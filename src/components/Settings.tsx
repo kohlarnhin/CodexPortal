@@ -94,8 +94,8 @@ function SettingRow({ label, configKey, description, htmlFor, descriptionId, war
         </div>
         <p id={descriptionId} className="text-label leading-normal text-muted-foreground">{description}</p>
         {warning && (
-          <p className="mt-1 flex items-center gap-1.5 text-label text-warning">
-            <TriangleAlert size={12} className="shrink-0" />
+          <p className="bento-tip mt-2 py-2 text-label" data-tone="warning">
+            <TriangleAlert size={13} className="mt-[2px] shrink-0 text-warning" />
             {warning}
           </p>
         )}

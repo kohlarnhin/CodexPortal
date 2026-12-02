@@ -8,7 +8,7 @@ export const badgeVariants = cva(
     variants: {
       variant: {
         default:
-          'border-transparent bg-primary text-primary-foreground',
+          'border-[var(--glass-border)] bg-[var(--button-fill)] text-foreground',
         secondary:
           'border-transparent bg-[var(--button-fill)] text-foreground',
         destructive:

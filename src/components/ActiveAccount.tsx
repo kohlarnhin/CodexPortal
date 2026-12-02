@@ -18,11 +18,11 @@ import {
   getRemainingPercent,
   getUsageTone,
   resolveCurrentUsage,
-  USAGE_TONE_FILL,
   type UsageTone,
 } from '../utils/accountUsage';
-import { cn } from '../lib/utils';
-import { ArrowRight, Calendar, ChartLine, Check, CircleAlert, Clock, Copy, RefreshCw, User, Users } from 'lucide-react';
+import AccountAvatar from './AccountAvatar';
+import UsageRing from './UsageRing';
+import { ArrowRight, Calendar, ChartLine, Check, CircleAlert, Clock, Copy, RefreshCw, Users } from 'lucide-react';
 
 interface ActiveAccountProps {
   isEmailMaskingEnabled: boolean;
@@ -103,39 +103,43 @@ const UsageCard = ({
           </span>
         </div>
 
-        <div className="mt-4 mb-3 flex items-baseline justify-between gap-2">
-          <div className="flex items-baseline gap-1">
-            <span className="text-[34px] font-semibold leading-none tracking-[-0.025em] text-foreground tabular-nums">
-              {remainingPercent === null ? '—' : Math.round(remainingPercent)}
-            </span>
-            {remainingPercent !== null && (
-              <span className="text-[16px] font-medium text-muted-foreground">%</span>
-            )}
-            <span className="ml-1.5 text-label text-muted-foreground">剩余</span>
+        <div className="mt-3 flex items-center gap-5">
+          <div
+            role="progressbar"
+            aria-label={`${label}剩余`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={remainingPercent ?? undefined}
+            aria-valuetext={
+              remainingPercent === null ? '额度未知' : `剩余 ${Math.round(remainingPercent)}%`
+            }
+          >
+            <UsageRing percent={remainingPercent} kind={kind} size={118} stroke={13} danger={tone === 'danger'}>
+              <div className="flex items-baseline">
+                <span className="text-[30px] font-semibold leading-none tracking-[-0.035em] text-foreground tabular-nums">
+                  {remainingPercent === null ? '—' : Math.round(remainingPercent)}
+                </span>
+                {remainingPercent !== null && (
+                  <span className="ml-0.5 text-[14px] font-medium text-muted-foreground">%</span>
+                )}
+              </div>
+            </UsageRing>
           </div>
 
-          {usedPercent !== null && (
-            <span className="text-caption text-[var(--label)] tabular-nums">
-              已消耗 {usedPercent}%
-            </span>
-          )}
-        </div>
-
-        <div
-          role="progressbar"
-          aria-label={`${label}剩余`}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={remainingPercent ?? undefined}
-          aria-valuetext={
-            remainingPercent === null ? '额度未知' : `剩余 ${Math.round(remainingPercent)}%`
-          }
-          className="h-[5px] w-full overflow-hidden rounded-full bg-[var(--button-fill)]"
-        >
-          <div
-            className={cn('h-full rounded-full transition-all duration-500', USAGE_TONE_FILL[tone])}
-            style={{ width: `${Math.max(0, Math.min(100, remainingPercent ?? 0))}%` }}
-          />
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div>
+              <p className="text-label text-[var(--label)]">距离重置</p>
+              <p className="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums">
+                {relativeTime ?? '—'}
+              </p>
+            </div>
+            {usedPercent !== null && (
+              <div>
+                <p className="text-label text-[var(--label)]">已消耗</p>
+                <p className="mt-0.5 text-[15px] font-semibold text-foreground tabular-nums">{usedPercent}%</p>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -247,8 +251,6 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
   const usageRefreshing = syncingUsage || (liveUsage.accountId === activeAccount.id && liveUsage.isRefreshing);
   const displayedUsageError =
     usageError ?? (liveUsage.accountId === activeAccount.id ? liveUsage.error : null);
-  const firstChar = (activeAccount.name || '').trim().charAt(0).toUpperCase();
-  const avatarLetter = /^[A-Z0-9]$/i.test(firstChar) ? firstChar : null;
 
   const handleRefreshUsage = async () => {
     setUsageError(null);
@@ -320,13 +322,7 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
         <section aria-label="账号信息" className="bento-group shrink-0 overflow-hidden">
           <div className="flex items-center justify-between gap-4 px-[18px] py-4">
             <div className="flex min-w-0 items-center gap-3.5">
-              <div className="relative grid size-10 shrink-0 place-items-center rounded-[10px] bg-[var(--button-fill)] text-foreground select-none">
-                {avatarLetter ? (
-                  <span className="text-[15px] font-semibold">{avatarLetter}</span>
-                ) : (
-                  <User size={17} />
-                )}
-              </div>
+              <AccountAvatar name={activeAccount.name} size={44} />
 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">

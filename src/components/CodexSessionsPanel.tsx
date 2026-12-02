@@ -154,7 +154,7 @@ export default function CodexSessionsPanel({ monitor, onRefresh, onViewLogs }: C
                     </span>
                     <span
                       aria-label={`${project.sessionCount} 个活跃会话`}
-                      className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 font-mono text-caption font-medium text-primary-foreground tabular-nums"
+                      className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--button-fill)] px-1.5 font-mono text-caption font-medium text-foreground tabular-nums"
                     >
                       {project.sessionCount}
                     </span>
