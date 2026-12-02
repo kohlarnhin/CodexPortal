@@ -51,7 +51,7 @@
   --glass-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(17, 17, 19, 0.035), 0 4px 12px -6px rgba(17, 17, 19, 0.07);
   --track: #f4f4f5;
   --switch-off: #e4e4e7;
-  --switch-off-border: #86868c;
+  --switch-off-border: #737379;
   --tip-foreground: #3f3f46;
 
   /* 数据色：5 小时橙、每周靛 */
@@ -498,6 +498,11 @@ html[data-custom-scrollbar="true"] ::-webkit-scrollbar-thumb:hover {
     background: var(--switch-off);
     box-shadow: inset 0 0 0 1px var(--switch-off-border);
     padding: 2px;
+  }
+
+  .bento-switch:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ring) 62%, transparent);
+    outline-offset: 2px;
   }
 
   .bento-switch > span {

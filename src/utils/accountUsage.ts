@@ -126,5 +126,15 @@ export function formatPercentNumber(remaining: number): string {
 
 /** meter 的 aria-valuenow：保留一位小数，不把微量余量报成 0。 */
 export function remainingAriaValue(remaining: number): number {
-  return Math.round(Math.min(100, Math.max(0, remaining)) * 10) / 10;
+  const clamped = Math.min(100, Math.max(0, remaining));
+  if (clamped <= 0 || clamped >= 100) return clamped;
+  // 0 和 100 只留给真实端点
+  return Math.min(99.9, Math.max(0.1, Math.round(clamped * 10) / 10));
+}
+
+/** 已用百分比文案：常规区间由剩余的取整值推导，保证两者合计 100%；两端沿用特殊文案。 */
+export function formatUsedPercentLabel(remaining: number): string {
+  const used = Math.min(100, Math.max(0, 100 - remaining));
+  if ((used > 0 && used < 1) || (used > 99 && used < 100)) return formatPercentLabel(used);
+  return `${100 - Math.round(Math.min(100, Math.max(0, remaining)))}%`;
 }

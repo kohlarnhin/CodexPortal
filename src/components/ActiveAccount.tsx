@@ -22,6 +22,7 @@ import {
   formatPercentLabel,
   formatPercentNumber,
   remainingAriaValue,
+  formatUsedPercentLabel,
 } from '../utils/accountUsage';
 import AccountAvatar from './AccountAvatar';
 import UsageRing from './UsageRing';
@@ -85,7 +86,7 @@ const UsageCard = ({
   const statusLabel = isExhausted ? '额度耗尽' : USAGE_TONE_LABEL[tone];
 
   const usedPercent =
-    remainingPercent !== null ? formatPercentLabel(Math.max(0, 100 - remainingPercent)) : null;
+    remainingPercent !== null ? formatUsedPercentLabel(remainingPercent) : null;
 
   return (
     <section className="bento-card flex flex-col justify-between overflow-hidden">
