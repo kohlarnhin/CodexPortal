@@ -506,6 +506,8 @@ async fn evaluate_accounts(
 
     let max_iterations = store.accounts.len().max(1) * 2 + 4;
     for _ in 0..max_iterations {
+        // 智能调度在本轮中途被关闭：不再发起新的候选评估或额度查询。
+        if !super::smart_schedule::is_enabled(app) { return Ok(()); }
         let store = read_store(&state)?;
         let now = Utc::now().timestamp();
         log_exhaustion(app, &evaluate_schedule(&store.accounts, store.active_account_id.as_deref(), now).status);
