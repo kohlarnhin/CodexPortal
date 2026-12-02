@@ -66,6 +66,22 @@ impl AppServerStatus {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn running_for_test(socket_path: &str, version: &str) -> Self {
+        Self {
+            running: Some(true),
+            socket_path: Some(socket_path.into()),
+            version: Some(version.into()),
+            socket_confirmed: true,
+            reason: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn version_for_test(&self) -> Option<&str> {
+        self.version.as_deref()
+    }
+
     pub(super) fn with_probe_metadata(mut self, probe: Self) -> Self {
         self.socket_path = self.socket_path.or(probe.socket_path);
         self.version = self.version.or(probe.version);
