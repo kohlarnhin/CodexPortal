@@ -39,7 +39,7 @@ export default function PermissionsPage({ permissions }: { permissions: ReturnTy
             type="button"
             className="dp-pill"
             disabled={permissions.isChecking || permissions.isActing}
-            onClick={() => PERMISSIONS.forEach(({ id }) => permissions.recheck(id))}
+            onClick={permissions.recheckAll}
           >
             <RefreshCw size={14} strokeWidth={2} className={permissions.isChecking ? 'animate-spin' : ''} aria-hidden="true" />
             重新检测

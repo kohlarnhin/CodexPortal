@@ -409,7 +409,7 @@ const TokenUsagePage: React.FC = () => {
                       <span className="hidden w-[160px] shrink-0 @min-[700px]/page:block">
                         <span className="dp-bar block" data-kind="primary"><i style={{ width: `${Math.max(2, share)}%` }} /></span>
                       </span>
-                      <span className="w-16 shrink-0 text-right text-[12px] text-muted-foreground tabular-nums">{item.sessions} 会话</span>
+                      <span className="w-[72px] shrink-0 text-right text-[12px] text-muted-foreground tabular-nums" title="按天统计的会话数：跨天会话在每个活跃日各计一次">{item.sessions} 会话日</span>
                       <span className="dp-num w-14 shrink-0 text-right text-[12px] text-muted-foreground">{share.toFixed(1)}%</span>
                       <span className="dp-num w-16 shrink-0 text-right text-[13px] font-semibold text-foreground">{formatTokens(item.tokens)}</span>
                     </li>

@@ -33,13 +33,21 @@ export function useMcpInstall(channel: McpChannel, open: boolean) {
     setIsLoading(true);
     setStatus(null);
     setError(null);
-    const load = () => invoke<McpInstallStatus>(`get_${channel}_mcp_status`).then((value) => {
-      if (!disposed) setStatus(value);
-    }).catch((loadError) => {
-      if (!disposed) setError(String(loadError));
-    }).finally(() => {
-      if (!disposed) setIsLoading(false);
-    });
+    // 只采用最后一次读取的结果，避免先发的旧请求后返回时覆盖新状态。
+    let version = 0;
+    const load = () => {
+      const request = ++version;
+      const current = () => !disposed && request === version;
+      return invoke<McpInstallStatus>(`get_${channel}_mcp_status`).then((value) => {
+        if (!current()) return;
+        setStatus(value);
+        setError(null);
+      }).catch((loadError) => {
+        if (current()) setError(String(loadError));
+      }).finally(() => {
+        if (current()) setIsLoading(false);
+      });
+    };
     void load();
     // 其他界面写入配置（如在 MCP 列表中删除 codex-portal）后重新读取状态。
     const reload = () => { if (!busy.current) void load(); };

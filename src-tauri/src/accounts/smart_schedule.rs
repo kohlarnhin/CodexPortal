@@ -39,7 +39,7 @@ pub(crate) fn is_enabled(app: &tauri::AppHandle) -> bool {
     let state = app.state::<AppState>();
     let Ok(db) = state.db.try_lock() else { return true };
     let enabled = read_enabled(&db);
-    cache(enabled);
+    cache(enabled); // 仍持有锁，写入方无法在读取与发布之间插入。
     enabled
 }
 
@@ -54,9 +54,13 @@ fn write_enabled(db: &Connection, enabled: bool) -> Result<(), String> {
 
 #[tauri::command]
 pub(crate) async fn get_smart_schedule_enabled(app: tauri::AppHandle) -> Result<bool, String> {
-    let enabled = crate::db::with_db(app, |db| Ok(read_enabled(db))).await?;
-    cache(enabled);
-    Ok(enabled)
+    // 在数据库锁内同步内存副本，避免与写入交错时用旧值覆盖。
+    crate::db::with_db(app, |db| {
+        let enabled = read_enabled(db);
+        cache(enabled);
+        Ok(enabled)
+    })
+    .await
 }
 
 #[tauri::command(async)]

@@ -73,6 +73,13 @@ export function usePermissions(enabled: boolean) {
     void refresh();
   };
 
+  /** 页头「重新检测」：一次清空文件夹检测缓存，只发起一次全量检测。 */
+  const recheckAll = () => {
+    setActionError(null);
+    setFolderChecks({});
+    void refresh();
+  };
+
   const act = async (permission: Permission, action: 'request' | 'settings') => {
     if (actionInProgress.current) return;
     actionInProgress.current = true;
@@ -119,6 +126,7 @@ export function usePermissions(enabled: boolean) {
   };
 
   return {
+    recheckAll,
     unsupported,
     isReady: statuses !== null,
     isChecking,
