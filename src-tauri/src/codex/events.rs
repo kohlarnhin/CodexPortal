@@ -88,8 +88,11 @@ static NEXT_PROBE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 impl EventListenerState {
     /// 当前账号上下文的 epoch；账号切换中返回 None，快照一律不可用。
+    /// 切换时先置 switching 再递增 epoch，所以必须先读 epoch 再读 switching：
+    /// 读到新 epoch 时一定能看到切换标记（除非切换已结束），不会把切换中的状态当成新账号。
     fn current_epoch(&self) -> Option<u64> {
-        (!self.switching.load(Ordering::Acquire)).then(|| self.epoch.load(Ordering::Acquire))
+        let epoch = self.epoch.load(Ordering::Acquire);
+        (!self.switching.load(Ordering::Acquire)).then_some(epoch)
     }
 
     fn snapshot_connection_id(&self) -> Result<Option<u64>, String> {
@@ -102,10 +105,21 @@ impl EventListenerState {
             .map(|(_, id, _)| *id))
     }
 
-    fn merge_probe(&self, before: Option<u64>, probe_seq: u64, probe: AppServerStatus) -> Result<AppServerStatus, String> {
+    /// 在快照锁内读取账号上下文并合并。给出 expected_epoch 时，上下文已变化则返回 None，
+    /// 由调用方重新探测，避免切换开始后用旧探测回退。
+    fn merge_probe(
+        &self,
+        expected_epoch: Option<u64>,
+        before: Option<u64>,
+        probe_seq: u64,
+        probe: AppServerStatus,
+    ) -> Result<Option<AppServerStatus>, String> {
         let mut connection = self.connection.lock().map_err(|_| "事件监听状态不可用")?;
         let epoch = self.current_epoch();
-        Ok(connection.merge_probe(epoch, before, probe_seq, probe))
+        if expected_epoch.is_some() && epoch != expected_epoch {
+            return Ok(None);
+        }
+        Ok(Some(connection.merge_probe(epoch, before, probe_seq, probe)))
     }
 }
 
@@ -131,8 +145,10 @@ pub(crate) async fn get_codex_app_server_status(
     // 只复用同一账号 epoch 内开始并完成的探测；切换期间或跨 epoch 的结果重新探测。
     if state.completed_probes.load(Ordering::Acquire) != completed_at_request {
         let cached = state.last_probe.lock().map_err(|_| "事件监听状态不可用")?.clone();
-        if let Some(cached) = cached.filter(|cached| Some(cached.epoch) == state.current_epoch()) {
-            return state.merge_probe(cached.before, cached.seq, cached.status);
+        if let Some(cached) = cached {
+            if let Some(merged) = state.merge_probe(Some(cached.epoch), cached.before, cached.seq, cached.status)? {
+                return Ok(merged);
+            }
         }
     }
     let epoch = state.current_epoch();
@@ -146,7 +162,9 @@ pub(crate) async fn get_codex_app_server_status(
         _ => None,
     };
     // 探测期间监听可能已完成连接，已握手的地址和状态优先。
-    let merged = state.merge_probe(before, probe_seq, probe)?;
+    let merged = state
+        .merge_probe(None, before, probe_seq, probe)?
+        .ok_or("事件监听状态不可用")?;
     *state.last_probe.lock().map_err(|_| "事件监听状态不可用")? = cache;
     state.completed_probes.fetch_add(1, Ordering::AcqRel);
     Ok(merged)
