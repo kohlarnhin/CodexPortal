@@ -105,16 +105,19 @@ const UsageCard = ({
 
         <div className="mt-3 flex items-center gap-5">
           <div
-            role="progressbar"
-            aria-label={`${label}剩余`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={remainingPercent ?? undefined}
-            aria-valuetext={
-              remainingPercent === null ? '额度未知' : `剩余 ${Math.round(remainingPercent)}%`
-            }
+            {...(remainingPercent === null
+              ? { role: 'img', 'aria-label': `${label}：额度未知` }
+              : {
+                  role: 'meter',
+                  'aria-label': `${label}剩余`,
+                  'aria-valuemin': 0,
+                  'aria-valuemax': 100,
+                  'aria-valuenow': Math.round(remainingPercent),
+                  'aria-valuetext': `剩余 ${Math.round(remainingPercent)}%`,
+                })}
           >
             <UsageRing percent={remainingPercent} kind={kind} size={118} stroke={13} danger={tone === 'danger'}>
+              <div className="flex flex-col items-center">
               <div className="flex items-baseline">
                 <span className="text-[30px] font-semibold leading-none tracking-[-0.035em] text-foreground tabular-nums">
                   {remainingPercent === null ? '—' : Math.round(remainingPercent)}
@@ -122,6 +125,8 @@ const UsageCard = ({
                 {remainingPercent !== null && (
                   <span className="ml-0.5 text-[14px] font-medium text-muted-foreground">%</span>
                 )}
+              </div>
+              <span className="mt-1 text-caption text-muted-foreground">{remainingPercent === null ? '额度未知' : '剩余'}</span>
               </div>
             </UsageRing>
           </div>
@@ -322,7 +327,7 @@ const ActiveAccount: React.FC<ActiveAccountProps> = ({
         <section aria-label="账号信息" className="bento-group shrink-0 overflow-hidden">
           <div className="flex items-center justify-between gap-4 px-[18px] py-4">
             <div className="flex min-w-0 items-center gap-3.5">
-              <AccountAvatar name={activeAccount.name} size={44} />
+              <AccountAvatar name={getDisplayedEmail(activeAccount.name, isEmailMaskingEnabled)} seed={activeAccount.id} size={44} />
 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
