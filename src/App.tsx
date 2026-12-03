@@ -62,7 +62,7 @@ interface NavItem {
   icon: LucideIcon;
 }
 
-// 设计稿 v11：分组之间留白、不显示分组标题。「关于」从侧栏底部版本行进入。
+// 侧栏为单一列表，所有菜单项间距一致。「关于」从侧栏底部版本行进入。
 const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: '账号',
@@ -96,6 +96,8 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     ],
   },
 ];
+
+const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap(group => group.items);
 
 const MemoAccountList = memo(AccountList);
 const MemoSettings = memo(Settings);
@@ -220,35 +222,33 @@ function App() {
             </div>
           </header>
 
-          {/* 导航：分组间留白 */}
+          {/* 导航：单一列表，所有项间距一致（不分组、无分隔线） */}
           <nav className="min-h-0 flex-1 overflow-y-auto px-[var(--sidebar-inset)] pb-2" aria-label="主导航">
-            {NAV_GROUPS.map((group, index) => (
-              <ul key={group.label} aria-label={group.label} className={cn('space-y-0.5', index > 0 && 'mt-[clamp(6px,.8vw,10px)]')}>
-                {group.items.map(item => {
-                  const isActive = activeTab === item.id;
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        data-no-press
-                        onClick={() => setActiveTab(item.id)}
-                        aria-current={isActive ? 'page' : undefined}
-                        data-selected={isActive || undefined}
-                        className={cn(
-                          'sidebar-nav-surface flex w-full cursor-pointer items-center whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/25',
-                          !isActive && 'hover:text-foreground',
-                        )}
-                      >
-                        <span className="sidebar-nav-icon" aria-hidden="true">
-                          <item.icon size={17} strokeWidth={isActive ? 2 : 1.8} />
-                        </span>
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ))}
+            <ul className="flex flex-col gap-[2px]">
+              {NAV_ITEMS.map(item => {
+                const isActive = activeTab === item.id;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      data-no-press
+                      onClick={() => setActiveTab(item.id)}
+                      aria-current={isActive ? 'page' : undefined}
+                      data-selected={isActive || undefined}
+                      className={cn(
+                        'sidebar-nav-surface flex w-full cursor-pointer items-center whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring/25',
+                        !isActive && 'hover:text-foreground',
+                      )}
+                    >
+                      <span className="sidebar-nav-icon" aria-hidden="true">
+                        <item.icon size={17} strokeWidth={isActive ? 2 : 1.8} />
+                      </span>
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </nav>
 
           {/* 底部当前账号速览 + 版本 */}

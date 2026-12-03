@@ -7,6 +7,7 @@ interface ToggleSwitchProps {
   label: string;
   onToggle: () => void;
   size?: 'sm' | 'md';
+  describedBy?: string;
 }
 
 export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
@@ -15,6 +16,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   label,
   onToggle,
   size = 'md',
+  describedBy,
 }) => {
   const isSm = size === 'sm';
 
@@ -23,6 +25,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
       type="button"
       role="switch"
       aria-label={label}
+      aria-describedby={describedBy}
       aria-checked={checked}
       data-state={checked ? 'checked' : 'unchecked'}
       disabled={disabled}

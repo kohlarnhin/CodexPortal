@@ -96,7 +96,7 @@ function SettingRow({ label, configKey, description, htmlFor, descriptionId, war
           </p>
         )}
       </div>
-      <div className="flex min-w-0 shrink-0 basis-[clamp(112px,43%,220px)] justify-end">{children}</div>
+      <div className="flex min-w-0 shrink-0 basis-[clamp(160px,34%,320px)] justify-end">{children}</div>
     </div>
   );
 }
@@ -120,7 +120,7 @@ function configDiffItems(before: CodexConfig, after: CodexConfig): DiffItem[] {
 
 export default function Settings() {
   const { config, rawToml, isLoading, isRefreshing, error, hasLoadedFile, saveConfig, saveRawConfig, refresh } = useConfig(true);
-  const [activeTab, setActiveTab] = useState<'visual' | 'advanced'>('visual');
+  const [activeTab, setActiveTab] = useState<'basic' | 'features' | 'advanced'>('basic');
   const [draft, setDraft] = useState<ConfigDraft | null>(null);
   const [tomlError, setTomlError] = useState<{ message: string; line: number | null } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -306,8 +306,8 @@ export default function Settings() {
         title="config.toml"
         actions={
           <>
-            <div className="dp-seg" role="group" aria-label="编辑方式">
-              {([['visual', '可视化'], ['advanced', 'TOML']] as const).map(([id, label]) => (
+            <div className="dp-seg" role="group" aria-label="配置分页">
+              {([['basic', '基础配置'], ['features', '功能开关'], ['advanced', 'TOML']] as const).map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
@@ -346,7 +346,7 @@ export default function Settings() {
         }
       />
 
-      <div className="page-scroll flex flex-col gap-[var(--workspace-gap)]">
+      <div key={activeTab} className="page-scroll flex flex-col gap-[var(--workspace-gap)]">
         {error && (!draft?.raw || !hasLoadedFile) && (
           <div role="alert" className="bento-tip shrink-0" data-tone="warning">
             <CircleAlert size={15} className="mt-0.5 shrink-0 text-destructive" />
@@ -354,17 +354,16 @@ export default function Settings() {
           </div>
         )}
 
-        {activeTab === 'visual' && !localConfig && (
+        {activeTab !== 'advanced' && !localConfig && (
           <div className="bento-empty flex-1">
             <p className="mb-4 text-body text-muted-foreground">配置格式有效后即可使用可视化设置。</p>
             <button type="button" className="dp-pill" data-variant="glass" onClick={() => setActiveTab('advanced')}>前往 TOML 原文编辑</button>
           </div>
         )}
 
-        {activeTab === 'visual' && localConfig && (
-          <div className="grid shrink-0 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] items-start gap-[var(--workspace-gap)]">
-            <section className="dp-card" aria-label="模型">
-              <div className="dp-card-head pb-1.5"><h3>模型</h3></div>
+        {activeTab === 'basic' && localConfig && (
+            <section className="dp-card shrink-0" aria-label="基础配置">
+              <div className="dp-card-head pb-1.5"><h3>基础配置</h3></div>
               <SettingRow
                 label="默认模型"
                 configKey="model"
@@ -466,29 +465,33 @@ export default function Settings() {
                 <span>“完全主机访问”与“免审批”会让 Codex 不经确认直接执行命令，仅在可信项目中开启。</span>
               </div>
             </section>
+        )}
 
-            <section className="dp-card" aria-label="功能开关">
+        {activeTab === 'features' && localConfig && (
+            <section className="dp-card shrink-0 pb-1.5" aria-label="功能开关">
               <div className="dp-card-head pb-1.5">
                 <h3>功能开关</h3>
                 <span className="dp-sub tabular-nums">已开启 {enabledFeatureCount} / {OFFICIAL_FEATURE_KEYS.length}</span>
               </div>
+              <div className="feature-grid grid grid-cols-2 gap-x-[var(--workspace-gap)]">
               {OFFICIAL_FEATURE_KEYS.map(key => {
                 const feature = OFFICIAL_FEATURES[key];
                 const enabled = localConfig.features?.[key] ?? feature.defaultEnabled ?? false;
                 return (
-                  <div key={key} className="dp-row" title={feature.description ? `${feature.label}：${feature.description}` : feature.label}>
+                  <div key={key} className="dp-row">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="dp-row-title truncate">{feature.label}</span>
                         {feature.defaultEnabled && (
-                          <span title="官方默认开启：未配置时也生效" className="dp-chip h-[18px] shrink-0 px-1.5 text-caption">默认</span>
+                          <span className="dp-chip h-[18px] shrink-0 px-1.5 text-caption">默认开启</span>
                         )}
                       </div>
-                      <p className="dp-row-desc truncate">{feature.description || key}</p>
+                      <p id={`feature-desc-${key}`} className="dp-row-desc break-words">{feature.description || key}</p>
                     </div>
                     <ToggleSwitch
                       checked={enabled}
                       label={feature.label}
+                      describedBy={`feature-desc-${key}`}
                       disabled={editingDisabled}
                       onToggle={() => {
                         if (editingDisabled) return;
@@ -498,8 +501,8 @@ export default function Settings() {
                   </div>
                 );
               })}
+              </div>
             </section>
-          </div>
         )}
 
         {activeTab === 'advanced' && (
