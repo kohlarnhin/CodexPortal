@@ -59,7 +59,7 @@ const CompositionDonut: React.FC<{ series: TrendSeries[]; total: number; caption
     return { item, start, end, sweep, radians, rotation };
   });
   return (
-    <div className="@container relative w-full min-w-0 max-w-[320px]" role="img" aria-label={`${caption}，合计 ${formatTokens(total)}`}>
+    <div className="@container relative w-full min-w-0 max-w-[clamp(168px,19vw,232px)]" role="img" aria-label={`${caption}，合计 ${formatTokens(total)}`}>
       <svg viewBox={`0 0 ${size} ${size}`} className="block h-auto w-full" aria-hidden="true">
         {segments.length > 1 ? segments.map(({ item, start, end }) => (
           <path key={item.key} d={donutArc(size / 2, size / 2, r, start, end)} fill="none" stroke={item.color} strokeWidth={stroke} />
@@ -106,7 +106,7 @@ const DailyStackedBars: React.FC<{ buckets: TrendBucket[]; series: TrendSeries[]
   const totals = values.map(row => row.reduce((acc, value) => acc + value, 0));
   const max = totals.reduce((largest, value) => Math.max(largest, value), 1);
   const dense = buckets.length > 14;
-  const plotHeight = Math.max(96, Math.min(148, width * 0.19));
+  const plotHeight = Math.max(96, Math.min(200, width * 0.21));
   const slotWidth = width / Math.max(1, buckets.length);
   const barWidth = Math.min(46, slotWidth * (dense ? 0.72 : 0.65));
   const labelWidth = buckets.some(bucket => bucket.label.length > 6) ? 80 : 44;
@@ -192,6 +192,7 @@ const TokenUsagePage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dimension, setDimension] = useState<'model' | 'project'>('model');
+  const [view, setView] = useState<'trend' | 'detail'>('trend');
 
   const queryStartDate = allDates ? null : startDate;
   const queryEndDate = allDates ? null : endDate;
@@ -375,8 +376,8 @@ const TokenUsagePage: React.FC = () => {
 
         {isLoading ? (
           <div className="grid shrink-0 grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-[var(--workspace-gap)]">
-            <div className="h-[clamp(312px,36vw,440px)] animate-pulse rounded-[24px] bg-[var(--track)]" />
-            <div className="h-[clamp(312px,36vw,440px)] animate-pulse rounded-[24px] bg-[var(--track)]" />
+            <div className="h-[clamp(220px,25vw,290px)] animate-pulse rounded-[24px] bg-[var(--track)]" />
+            <div className="h-[clamp(220px,25vw,290px)] animate-pulse rounded-[24px] bg-[var(--track)]" />
           </div>
         ) : days.length === 0 ? (
           <div className="bento-empty flex-1">
@@ -385,13 +386,13 @@ const TokenUsagePage: React.FC = () => {
         ) : (
           <>
             <div className="grid shrink-0 grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-[var(--workspace-gap)]">
-              <section className="@container dp-card flex min-h-[clamp(312px,36vw,440px)] items-center gap-[clamp(8px,1.2vw,16px)] p-[var(--card-inset)]" aria-label="用量构成图">
+              <section className="@container dp-card flex items-center gap-[clamp(8px,1.2vw,16px)] p-[var(--card-inset)]" aria-label="用量构成图">
                 <div className="flex min-w-0 flex-1 justify-center">
                   <CompositionDonut series={composition.series} total={totals.totalTokens} caption={`Token · ${countLabel}`} />
                 </div>
                 <ul className="min-w-0 shrink-0 basis-[clamp(126px,39%,230px)]">
                   {composition.series.map(item => (
-                    <li key={item.key} className="flex h-[clamp(24px,5.5cqw,32px)] items-center gap-[clamp(4px,1.4cqw,8px)] text-[clamp(11px,2.8cqw,13px)] text-foreground">
+                    <li key={item.key} className="flex h-[clamp(22px,4.6cqw,28px)] items-center gap-[clamp(4px,1.4cqw,8px)] text-[clamp(11px,2.8cqw,13px)] text-foreground">
                       <span className="size-2 shrink-0 rounded-full" style={{ background: item.color }} aria-hidden="true" />
                       <span className={cn('min-w-0 flex-1 truncate', dimension === 'model' && item.label !== '其他' && 'font-mono')} title={item.label}>{item.label}</span>
                       <span className="dp-num shrink-0 font-semibold">{formatTokens(item.total)}</span>
@@ -408,65 +409,86 @@ const TokenUsagePage: React.FC = () => {
                     <button type="button" aria-pressed={dimension === 'project'} onClick={() => setDimension('project')}>项目</button>
                   </div>
                 </div>
-                <div className="dp-kv mx-[var(--card-inset)] mt-[var(--workspace-gap)]">
-                  <div><span>输入</span><span className="dp-num">{formatTokens(totals.inputTokens)}</span></div>
-                  <div><span>缓存命中</span><span className="dp-num">{formatTokens(totals.cachedInputTokens)} · {Math.round(cacheRate)}%</span></div>
-                  <div><span>输出</span><span className="dp-num">{formatTokens(totals.outputTokens)}</span></div>
-                  <div><span>推理</span><span className="dp-num">{formatTokens(totals.reasoningTokens)}</span></div>
+                <div className="mx-[var(--card-inset)] mt-[clamp(10px,1.2vw,14px)] grid grid-cols-2 overflow-hidden rounded-[18px] bg-[var(--kv-fill)]">
+                  {([
+                    ['输入', formatTokens(totals.inputTokens)],
+                    ['缓存命中', `${formatTokens(totals.cachedInputTokens)} · ${Math.round(cacheRate)}%`],
+                    ['输出', formatTokens(totals.outputTokens)],
+                    ['推理', formatTokens(totals.reasoningTokens)],
+                  ] as const).map(([label, value], index) => (
+                    <div
+                      key={label}
+                      className={cn(
+                        'min-w-0 px-[clamp(10px,4cqw,16px)] py-[clamp(8px,2.6cqw,12px)]',
+                        index % 2 === 1 && 'border-l border-[var(--kv-line)]',
+                        index > 1 && 'border-t border-[var(--kv-line)]',
+                      )}
+                    >
+                      <div className="text-[12px] text-[#8e8e93]">{label}</div>
+                      <div className="dp-num mt-0.5 truncate text-[clamp(14px,4.6cqw,17px)] font-semibold text-foreground">{value}</div>
+                    </div>
+                  ))}
                 </div>
-                <div className="mx-[var(--card-inset)] mt-auto mb-[var(--card-inset)] rounded-[18px] bg-[var(--estimate-fill)] p-[clamp(10px,4cqw,18px)]">
-                  <div className="text-[12.5px] text-[var(--estimate-label)]">API 价格估算</div>
-                  <div className="mt-1 flex items-baseline gap-2">
-                    <span className="dp-num max-w-[60%] truncate text-[clamp(20px,7.75cqw,34px)] font-semibold text-foreground" title={formatCost(totalCost)}>{formatCost(totalCost)}</span>
-                    <span className="min-w-0 flex-1 text-[clamp(11px,2.8cqw,12px)] text-[var(--estimate-note)]">按 API 标准价估算，不代表订阅实际扣费</span>
+                <div className="mx-[var(--card-inset)] mt-[clamp(8px,1vw,12px)] mb-[var(--card-inset)] flex min-w-0 items-center gap-3 rounded-[18px] bg-[var(--estimate-fill)] px-[clamp(10px,4cqw,16px)] py-[clamp(8px,2.6cqw,12px)]">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12px] text-[var(--estimate-label)]">API 价格估算</div>
+                    <div className="text-[11px] leading-snug text-[var(--estimate-note)]">按 API 标准价估算，不代表订阅实际扣费</div>
                   </div>
+                  <span className="dp-num shrink-0 text-[clamp(18px,6.4cqw,26px)] font-semibold text-foreground" title={formatCost(totalCost)}>{formatCost(totalCost)}</span>
                 </div>
               </section>
             </div>
 
-            <section className="@container dp-card shrink-0 px-[var(--card-inset)] pb-4" aria-label="每日趋势">
-              <div className="flex items-center justify-between gap-3 pt-[var(--card-inset)]">
-                <h3 className="shrink-0 text-[clamp(13px,1.35vw,15px)] font-semibold whitespace-nowrap text-foreground">
-                  {trend.granularity === 'day' ? '每日趋势' : `趋势 · ${GRANULARITY_LABEL[trend.granularity]}`}
-                  <span className="ml-2 text-[12px] font-normal text-[var(--text-3)]">按{dimension === 'model' ? '模型' : '项目'}</span>
+            {/* 趋势与明细二选一：同一张卡，右上角分段切换 */}
+            <section className="@container dp-card flex min-h-[220px] min-w-0 flex-1 flex-col" aria-label={view === 'trend' ? '每日趋势' : '明细'}>
+              <div className="dp-card-head shrink-0">
+                <h3 id="token-panel-title" className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
+                  {view === 'trend'
+                    ? (trend.granularity === 'day' ? '每日趋势' : `趋势 · ${GRANULARITY_LABEL[trend.granularity]}`)
+                    : (dimension === 'model' ? '模型明细' : '项目明细')}
+                  <span className="text-[12px] font-normal text-[var(--text-3)]">
+                    {view === 'trend' ? `按${dimension === 'model' ? '模型' : '项目'}` : countLabel}
+                  </span>
                 </h3>
-                <div className="flex min-w-0 justify-end gap-[clamp(6px,1.55cqw,16px)] text-[clamp(11px,1.2cqw,12px)] text-muted-foreground">
-                  {composition.series.map(item => (
-                    <span key={item.key} className="flex min-w-0 items-center gap-1">
-                      <i className="size-2 shrink-0 rounded-full" style={{ background: item.color }} aria-hidden="true" />
-                      <span className="truncate" title={item.label}>{item.label}</span>
-                    </span>
-                  ))}
+                <div className="dp-seg" role="group" aria-label="趋势或明细">
+                  <button type="button" aria-pressed={view === 'trend'} onClick={() => setView('trend')}>趋势</button>
+                  <button type="button" aria-pressed={view === 'detail'} onClick={() => setView('detail')}>明细</button>
                 </div>
               </div>
-              <DailyStackedBars buckets={trend.buckets} series={composition.series} values={composition.values} lastIsToday={lastIsToday} />
-            </section>
-
-            <section className="dp-card shrink-0" aria-label="明细">
-              <div className="dp-card-head pb-1.5">
-                <h3>{dimension === 'model' ? '模型明细' : '项目明细'}</h3>
-                <span className="dp-sub tabular-nums">{countLabel}</span>
-              </div>
-              <ol className="pb-2">
+              {view === 'trend' ? (
+                <div className="px-[var(--card-inset)] pb-4">
+                  <div className="mt-2 flex min-w-0 flex-wrap gap-x-[clamp(8px,1.55cqw,16px)] gap-y-1 text-[clamp(11px,1.2cqw,12px)] text-muted-foreground">
+                    {composition.series.map(item => (
+                      <span key={item.key} className="flex min-w-0 items-center gap-1">
+                        <i className="size-2 shrink-0 rounded-full" style={{ background: item.color }} aria-hidden="true" />
+                        <span className={cn('truncate', dimension === 'model' && item.label !== '其他' && 'font-mono')} title={item.label}>{item.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                  <DailyStackedBars buckets={trend.buckets} series={composition.series} values={composition.values} lastIsToday={lastIsToday} />
+                </div>
+              ) : (
+              <ol key={dimension} tabIndex={0} aria-labelledby="token-panel-title" className="mt-1 min-h-0 flex-1 overflow-y-auto pb-2">
                 {(dimension === 'model'
                   ? mergedModels.map(item => ({ key: item.model, label: item.model, sessions: item.sessionCount, tokens: item.totalTokens, mono: true, title: item.model }))
                   : mergedProjects.map(item => ({ key: item.projectPath, label: item.name, sessions: item.sessionCount, tokens: item.totalTokens, mono: false, title: item.projectPath }))
                 ).map((item, index) => {
                   const share = totals.totalTokens > 0 ? (item.tokens / totals.totalTokens) * 100 : 0;
                   return (
-                    <li key={item.key} className="flex items-center gap-[clamp(7px,1vw,12px)] border-t border-[var(--card-line)] px-[var(--card-inset)] py-2.5 first:border-t-0">
+                    <li key={item.key} className="flex items-center gap-[clamp(6px,.9vw,10px)] border-t border-[var(--card-line)] px-[var(--card-inset)] py-2 first:border-t-0">
                       <span className="dp-num w-5 shrink-0 text-[12px] text-[var(--text-3)]">{index + 1}</span>
-                      <span className={cn('min-w-0 flex-1 truncate text-[13px] text-foreground', item.mono && 'font-mono text-[12.5px]')} title={item.title}>{item.label}</span>
-                      <span className="w-[clamp(80px,14%,160px)] shrink-0">
+                      <span className={cn('min-w-0 flex-1 text-[13px] leading-snug break-all text-foreground', item.mono && 'font-mono text-[12.5px]')} title={item.title}>{item.label}</span>
+                      <span className="w-[clamp(80px,22%,240px)] shrink-0">
                         <span className="dp-bar block" data-kind="primary"><i style={{ width: `${Math.max(2, share)}%` }} /></span>
                       </span>
-                      <span className="w-[72px] shrink-0 text-right text-[12px] text-muted-foreground tabular-nums" title="按天统计的会话数：跨天会话在每个活跃日各计一次">{item.sessions} 会话日</span>
-                      <span className="dp-num w-14 shrink-0 text-right text-[12px] text-muted-foreground">{share.toFixed(1)}%</span>
+                      <span className="w-[76px] shrink-0 text-right text-[12px] text-muted-foreground tabular-nums" title="按天统计的会话数：跨天会话在每个活跃日各计一次">{item.sessions} 会话日</span>
+                      <span className="dp-num w-12 shrink-0 text-right text-[12px] text-muted-foreground">{share.toFixed(1)}%</span>
                       <span className="dp-num w-16 shrink-0 text-right text-[13px] font-semibold text-foreground">{formatTokens(item.tokens)}</span>
                     </li>
                   );
                 })}
               </ol>
+              )}
             </section>
           </>
         )}
