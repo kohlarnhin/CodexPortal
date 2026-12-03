@@ -38,7 +38,7 @@
 | macOS Intel | `CodexPortal_<版本号>_x64.dmg` |
 | Windows x64 | `CodexPortal_<版本号>_windows_x64.exe` |
 
-当前仓库版本为 **0.6.1**。可在“关于”页面检查、下载并安装更新。Windows 便携版会替换原 EXE 并重新启动。历次版本改动见 [更新日志](CHANGELOG.md)。
+当前仓库版本为 **0.6.2**。可在“关于”页面检查、下载并安装更新。Windows 便携版会替换原 EXE 并重新启动。历次版本改动见 [更新日志](CHANGELOG.md)。
 
 ## 支持范围
 
