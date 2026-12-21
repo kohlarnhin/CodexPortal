@@ -107,7 +107,7 @@ When no version is specified, default to the latest published stable version plu
 
 ## Preview (Beta) Releases
 
-When the user asks for a **预览版本** / preview / beta, use version `X.Y.Z-beta.N` (next patch of the latest stable, N starting at 1) and dispatch with `-f prerelease=true`. The workflow then creates a GitHub prerelease that is never marked latest. Clients read `releases/latest/download/latest.json`, so stable users are not offered a preview; preview users are offered the next stable release because `X.Y.Z > X.Y.Z-beta.N`. Preview users do not auto-receive later previews; they install them from the DMG. Adopted 2026-12-21.
+When the user asks for a **预览版本** / preview / beta, use version `X.Y.Z-beta.N` (next patch of the latest stable, N starting at 1) and dispatch with `-f prerelease=true`. The workflow then creates a GitHub prerelease that is never marked latest. Clients read `releases/latest/download/latest.json`, so stable users are not offered a preview; preview users are offered the next stable release because `X.Y.Z > X.Y.Z-beta.N`. Every run (preview or stable) also uploads `latest.json` to the rolling `preview` prerelease (never delete it); apps whose version has a `-` suffix read that channel (`updates::apply_update_channel`), so preview users get newer previews and then the final stable. Develop with previews, publish stable only when the user says so. Adopted 2026-12-21.
 
 ## Update README Before Every Release
 

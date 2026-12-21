@@ -34,6 +34,8 @@ pub use mcp::run_if_requested as run_mcp_if_requested;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    updates::apply_update_channel(&mut context);
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
@@ -179,7 +181,7 @@ pub fn run() {
             skills::add_skill,
             skills::delete_skill,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application");
 
     app.run(|_app_handle, event| match event {

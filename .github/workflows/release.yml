@@ -330,7 +330,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # 预览版只发 GitHub 预发布；客户端读 releases/latest，预发布永远不会成为 latest。
+          # 预览版只发 GitHub 预发布；正式版客户端读 releases/latest，预发布永远不会成为 latest。
           if [[ "$PRERELEASE" == "true" ]]; then
             gh release create "v${APP_VERSION}" \
               --target "$RELEASE_COMMIT" \
@@ -339,12 +339,23 @@ jobs:
               --prerelease \
               --latest=false
             gh release upload "v${APP_VERSION}" "${RUNNER_TEMP}/release/"*
-            exit 0
+          else
+            gh release create "v${APP_VERSION}" \
+              --target "$RELEASE_COMMIT" \
+              --title "Codex Portal v${APP_VERSION}" \
+              --notes-file "${RUNNER_TEMP}/release-notes.md" \
+              --latest=false
+            gh release upload "v${APP_VERSION}" "${RUNNER_TEMP}/release/"*
+            gh release edit "v${APP_VERSION}" --latest
           fi
-          gh release create "v${APP_VERSION}" \
-            --target "$RELEASE_COMMIT" \
-            --title "Codex Portal v${APP_VERSION}" \
-            --notes-file "${RUNNER_TEMP}/release-notes.md" \
-            --latest=false
-          gh release upload "v${APP_VERSION}" "${RUNNER_TEMP}/release/"*
-          gh release edit "v${APP_VERSION}" --latest
+
+          # 预览通道：只有预览版 App 读取。正式版也写入，预览用户最终能升到正式版。
+          if ! gh release view preview >/dev/null 2>&1; then
+            gh release create preview \
+              --target "$RELEASE_COMMIT" \
+              --title "Codex Portal 预览通道" \
+              --notes "预览版 App 的更新清单，由发布流程自动维护，请勿手动修改或删除。" \
+              --prerelease \
+              --latest=false
+          fi
+          gh release upload preview "${RUNNER_TEMP}/release/latest.json" --clobber

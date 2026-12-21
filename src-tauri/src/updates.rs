@@ -5,6 +5,31 @@ use tauri::State;
 #[cfg(windows)]
 mod portable;
 
+/// 预览通道：固定的 GitHub 预发布 `preview`，发布流程每次（预览版和正式版）都会覆盖其中的 latest.json。
+/// 正式版 App 只读 tauri.conf.json 里的 releases/latest，永远看不到预览版。
+const PREVIEW_ENDPOINT: &str =
+    "https://github.com/kohlarnhin/CodexPortal/releases/download/preview/latest.json";
+
+fn is_preview_version(version: &str) -> bool {
+    version.contains('-')
+}
+
+/// 版本号带预发布后缀（如 0.6.5-beta.1）时，把更新地址换成预览通道；在插件读取配置前调用。
+pub(crate) fn apply_update_channel<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
+    if !is_preview_version(env!("CARGO_PKG_VERSION")) {
+        return;
+    }
+    if let Some(updater) = context
+        .config_mut()
+        .plugins
+        .0
+        .get_mut("updater")
+        .and_then(|value| value.as_object_mut())
+    {
+        updater.insert("endpoints".into(), serde_json::json!([PREVIEW_ENDPOINT]));
+    }
+}
+
 #[tauri::command]
 pub(crate) fn get_update_install_mode() -> &'static str {
     if cfg!(windows) {
@@ -74,4 +99,15 @@ pub(crate) fn set_pending_update(
     )
     .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod channel_tests {
+    use super::is_preview_version;
+
+    #[test]
+    fn only_prerelease_versions_use_preview_channel() {
+        assert!(is_preview_version("0.6.5-beta.1"));
+        assert!(!is_preview_version("0.6.5"));
+    }
 }

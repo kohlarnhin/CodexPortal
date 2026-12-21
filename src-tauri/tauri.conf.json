@@ -1,6 +1,6 @@
 {
   "productName": "Codex Portal",
-  "version": "0.6.4-beta.1",
+  "version": "0.6.5-beta.1",
   "identifier": "com.codex.portal",
   "build": {
     "frontendDist": "../dist",
