@@ -7,6 +7,11 @@ on:
         description: Release notes shown in the app and on GitHub
         required: true
         type: string
+      prerelease:
+        description: Publish as a preview (GitHub prerelease, never marked latest; stable users are not offered it)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -321,9 +326,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_VERSION: ${{ steps.version.outputs.value }}
           RELEASE_COMMIT: ${{ github.sha }}
+          PRERELEASE: ${{ inputs.prerelease }}
         shell: bash
         run: |
           set -euo pipefail
+          # 预览版只发 GitHub 预发布；客户端读 releases/latest，预发布永远不会成为 latest。
+          if [[ "$PRERELEASE" == "true" ]]; then
+            gh release create "v${APP_VERSION}" \
+              --target "$RELEASE_COMMIT" \
+              --title "Codex Portal v${APP_VERSION}（预览）" \
+              --notes-file "${RUNNER_TEMP}/release-notes.md" \
+              --prerelease \
+              --latest=false
+            gh release upload "v${APP_VERSION}" "${RUNNER_TEMP}/release/"*
+            exit 0
+          fi
           gh release create "v${APP_VERSION}" \
             --target "$RELEASE_COMMIT" \
             --title "Codex Portal v${APP_VERSION}" \

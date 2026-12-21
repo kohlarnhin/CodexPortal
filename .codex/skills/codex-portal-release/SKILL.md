@@ -105,6 +105,10 @@ The user may simply say **发布** or **发布了**. Treat this as authorization
 
 When no version is specified, default to the latest published stable version plus exactly one patch increment. If the current work has already prepared an explicit unreleased version, publish that version without incrementing it again. Retrying a failed release also keeps the prepared version. Always check existing releases before selecting the target and respect any explicit version or narrower scope in the current request.
 
+## Preview (Beta) Releases
+
+When the user asks for a **预览版本** / preview / beta, use version `X.Y.Z-beta.N` (next patch of the latest stable, N starting at 1) and dispatch with `-f prerelease=true`. The workflow then creates a GitHub prerelease that is never marked latest. Clients read `releases/latest/download/latest.json`, so stable users are not offered a preview; preview users are offered the next stable release because `X.Y.Z > X.Y.Z-beta.N`. Preview users do not auto-receive later previews; they install them from the DMG. Adopted 2026-12-21.
+
 ## Update README Before Every Release
 
 Before every authorized release, read and update the repository-root `README.md` to reflect the target version's actual features and user workflows, including any affected installation or usage instructions. Base the update on the source and full release diff, and preserve the existing documentation structure.
