@@ -268,6 +268,8 @@ pub(super) enum SwitchTrigger {
     OnDemand,
     Exhausted(String),
     Lifecycle,
+    /// 巡检发现有短周期更早到期的可用账号；当前账号本身最早到期时不会产生该触发。
+    EarlierExpiry,
 }
 
 fn current_exhausted(store: &AccountStore, now: i64) -> Option<&Account> {
@@ -283,6 +285,8 @@ impl SwitchTrigger {
             Self::Lifecycle => store.accounts.iter()
                 .find(|account| Some(&account.id) == store.active_account_id.as_ref())
                 .is_none_or(|account| !account.enabled),
+            // 是否真的抢占交给 evaluate_schedule：只有目标比当前早到期超过 60 秒才会切换。
+            Self::EarlierExpiry => true,
         }
     }
 }
@@ -317,7 +321,8 @@ pub(crate) fn request_lifecycle_evaluation(app: tauri::AppHandle) {
     if let Ok(mut evaluation) = state.evaluation.lock() { evaluation.lifecycle_requested = true; };
 }
 
-/// 巡检先查本地缓存；健康账号不会触发候选 HTTP 查询或按到期时间抢占。
+/// 巡检先查本地缓存：当前账号耗尽/失效，或缓存显示有更早到期的账号时，才发起 HTTP 复核并切换。
+/// 当前账号已是最早到期的可用账号时不做任何查询。
 pub(crate) fn dispatch_patrol(app: &tauri::AppHandle) {
     // 智能调度关闭时不做任何自动切换，由用户手动切换。
     if !super::smart_schedule::is_enabled(app) { return; }
@@ -339,6 +344,11 @@ pub(crate) fn dispatch_patrol(app: &tauri::AppHandle) {
                 Some(SwitchTrigger::Exhausted(current.id.clone()))
             } else if lifecycle && SwitchTrigger::Lifecycle.allows(&store, Utc::now().timestamp()) {
                 Some(SwitchTrigger::Lifecycle)
+            } else if matches!(
+                evaluate_candidates(&store, &excluded, Utc::now().timestamp()).decision,
+                Decision::Switch { reason: SwitchReason::EarlierExpiry, .. }
+            ) {
+                Some(SwitchTrigger::EarlierExpiry)
             } else {
                 None
             };
@@ -781,6 +791,24 @@ mod tests {
         state.finish(false);
         assert!(!state.running);
         assert!(state.request());
+    }
+
+    #[test]
+    fn earlier_expiry_trigger_switches_only_when_another_account_expires_first() {
+        // 用户场景：当前账号还有额度，但另一个账号短周期更早到期 → 巡检应抢占。
+        let store = AccountStore {
+            active_account_id: Some("current".into()),
+            accounts: vec![account("current", 75.0, Some(NOW + 15_000)),
+                account("earliest", 0.0, Some(NOW + 7_800)), account("later", 0.0, Some(NOW + 15_000))],
+        };
+        let plan = evaluate_candidates_for_trigger(&store, &HashSet::new(), NOW, &SwitchTrigger::EarlierExpiry);
+        assert_eq!(plan.decision, Decision::Switch {
+            account_id: "earliest".into(), reason: SwitchReason::EarlierExpiry,
+        });
+        // 当前账号已是最早到期的可用账号：不切换。
+        let store = AccountStore { active_account_id: Some("earliest".into()), ..store };
+        let plan = evaluate_candidates_for_trigger(&store, &HashSet::new(), NOW, &SwitchTrigger::EarlierExpiry);
+        assert_eq!(plan.decision, Decision::Keep);
     }
 
     #[test]
